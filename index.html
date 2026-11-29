@@ -290,10 +290,17 @@
         .mapping-tabs [aria-selected="true"] { color: #283593; border-bottom: 3px solid #3949ab; font-weight: bold; }
         .txt-mapping p, .txt-mapping details { font-size: 13px; margin: 8px 0; }
         .txt-mapping summary { cursor: pointer; }
-        .manual-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9em, 38%); align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #eee; }
-        .manual-row small { display: block; color: #536071; }
-        .manual-row code { overflow-wrap: anywhere; }
-        .manual-row select { width: 100%; min-width: 0; padding: 5px; }
+        .manual-map { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+        .manual-map caption { text-align: left; font-size: 13px; margin: 6px 0; }
+        .manual-map th, .manual-map td { border-bottom: 1px solid #e5e7eb; padding: 6px 2px; }
+        .manual-map thead th { color: #475467; font-size: 12px; }
+        .manual-map .direction { width: 1.5em; color: #667085; text-align: center; }
+        .manual-map select { width: 100%; min-width: 0; padding: 5px 1px; }
+        .manual-source { display: block; width: 100%; text-align: left; padding: 4px; border: 1px solid transparent; background: none; border-radius: 4px; cursor: pointer; }
+        .manual-source small { display: block; color: #536071; }
+        .manual-source code { font-weight: normal; overflow-wrap: anywhere; }
+        .manual-source[aria-pressed="true"], #previewCard .mapped-part { outline: 2px solid #4858a4; outline-offset: 1px; background-color: #eef1ff; }
+        .manual-source:focus-visible { outline: 3px solid #2534a2; }
         #previewHeadword { max-width: 100%; margin-bottom: 12px; padding: 5px; }
 
         .mapping-workspace > .section { min-width: 0; }
@@ -1694,6 +1701,17 @@ const txtRowRoles = [
     ['text', '形態素（見出し語）'], ['gloss', 'グロス'], ['pos', '品詞（見出し横）'], ['trans', '自由訳']
 ];
 
+// 手動タブでは層の名称ではなく、実際の表示場所を選ぶ。
+const manualDestinations = {
+    '': '表示しない',
+    'text0+text': '見出し語・形態素・用例原文',
+    text0: '用例の原文',
+    text: '見出し語・用例の形態素',
+    gloss: '見出しの意味・逐語グロス',
+    pos: '見出し横の品詞ラベル',
+    trans: '用例の下の自由訳'
+};
+
 function validateTxtMapping(mapping) {
     if (mapping.text === null) return '形態素に使う行を選んでください。';
     if (mapping.gloss === null) return 'グロスに使う行を選んでください。';
@@ -1772,16 +1790,39 @@ function updateTxtLayerConfigList() {
         content.setAttribute('aria-labelledby', tabs.children[mode].id);
         content.replaceChildren();
         if (file.manual) {
-            const lines = file.blocks[file.sampleIndex].lines;
-            lines.forEach((line, row) => {
-                const label = document.createElement('label');
-                label.className = 'manual-row';
-                label.innerHTML = `<span><small>${row + 1}行目</small><code>${escapeHtml(line)}</code></span>`;
+            const table = document.createElement('table');
+            table.className = 'manual-map';
+            table.innerHTML = '<caption></caption><thead><tr><th scope="col">入力TXTの層</th><td class="direction" aria-hidden="true">→</td><th scope="col">辞書での表示場所</th></tr></thead><tbody></tbody>';
+            content.append(table);
+            const instruction = document.createElement('p');
+            instruction.textContent = '左の行を選ぶと、辞書の表示例で対応する場所に枠が付きます。';
+            content.append(instruction);
+            file.mappingRow ??= 0;
+            file.blocks[file.sampleIndex].lines.forEach((_, row) => {
+                const tr = table.tBodies[0].insertRow();
+                const source = document.createElement('th');
+                source.scope = 'row';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'manual-source';
+                button.innerHTML = `<small>${row + 1}行目</small><code></code>`;
+                button.onclick = () => {
+                    file.mappingRow = row;
+                    updateManualPreview();
+                };
+                source.append(button);
+                tr.append(source);
+                const arrow = tr.insertCell();
+                arrow.className = 'direction';
+                arrow.setAttribute('aria-hidden', 'true');
+                arrow.textContent = '→';
                 const select = document.createElement('select');
                 select.setAttribute('aria-label', (row + 1) + '行目の用途');
-                for (const [value, title] of txtRowRoles) select.add(new Option(title, value));
+                for (const [value, title] of Object.entries(manualDestinations)) select.add(new Option(title, value));
                 select.value = Object.keys(file.mapping).filter(key => file.mapping[key] === row).join('+');
+                select.onfocus = () => { file.mappingRow = row; updateManualPreview(); };
                 select.onchange = () => {
+                    file.mappingRow = row;
                     const roles = select.value.split('+');
                     for (const key of Object.keys(file.manualMapping)) {
                         if (roles.includes(key)) file.manualMapping[key] = row;
@@ -1790,9 +1831,9 @@ function updateTxtLayerConfigList() {
                     applyMapping();
                     content.querySelectorAll('select')[row].focus();
                 };
-                label.append(select);
-                content.append(label);
+                tr.insertCell().append(select);
             });
+            updateManualPreview();
         } else {
             const info = document.createElement('p');
             info.textContent = file.preset.lineCount <= 5 ? `${file.preset.lineCount}行形式のプリセットで読み込みました。` : `${file.preset.lineCount}行形式に基本配置を仮適用しました。必要に応じてマニュアル設定で変更できます。`;
@@ -2344,12 +2385,61 @@ function renderEntryPreview() {
     if (!entry || (document.getElementById('exampleLimit').value === 'custom' && !document.getElementById('exampleCount').validity.valid)) {
         previewEntry = null;
         card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : activeTxt ? 'このTXTの設定で表示できる見出し語がありません。' : '';
+        updateManualPreview();
         return;
     }
     [previewEntry] = prepareOutputEntries([entry]);
     card.innerHTML = renderEntry(previewEntry, index, previewHeadwords);
     card.scrollTop = 0;
     markPreviewSources();
+    updateManualPreview();
+}
+
+function visiblePreviewExamples() {
+    const form = document.querySelector('#previewCard .examples-section select');
+    const examples = previewEntry?.examples || [];
+    return form?.selectedIndex > 0 ? examples.filter(ex => exampleForm(ex) === form.value) : examples;
+}
+
+function updateManualPreview() {
+    const card = document.getElementById('previewCard');
+    card.querySelectorAll('.mapped-part').forEach(el => el.classList.remove('mapped-part'));
+    const table = document.querySelector('#txtLayerConfigList .manual-map');
+    if (!activeTxt?.manual || !table) return;
+
+    const items = new Set(activeTxt.items);
+    const examples = visiblePreviewExamples();
+    const i = examples.findIndex(ex => items.has(sourceByExample.get(ex)));
+    const ex = examples[i];
+    const item = ex && sourceByExample.get(ex);
+    const block = activeTxt.blocks[item ? activeTxt.items.indexOf(item) : activeTxt.sampleIndex];
+    const row = activeTxt.mappingRow;
+    table.caption.textContent = `入力例：文 ${block.id}`;
+    table.querySelectorAll('.manual-source').forEach((button, n) => {
+        button.querySelector('code').textContent = block.lines[n] ?? '（この文には行なし）';
+        button.setAttribute('aria-pressed', String(n === row));
+    });
+    if (!item) return;
+
+    const example = card.querySelectorAll('.example')[i];
+    const { text0, text, gloss, pos, trans } = activeTxt.mapping;
+    const highlight = (parent, selector) => parent?.querySelectorAll(selector).forEach(el => el.classList.add('mapped-part'));
+    if (row === (block.lines[text0] ? text0 : text)) highlight(example, '.example-text');
+    if (row === text) {
+        highlight(example, '.morph-text');
+        if (exampleForm(ex) === previewEntry.morph) highlight(card, '.entry-header .morph');
+        else {
+            const allo = [...card.querySelectorAll('.allomorph-item')].find(el => (el.dataset.form || el.textContent) === exampleForm(ex));
+            allo?.classList.add('mapped-part');
+        }
+    }
+    if (row === gloss) {
+        highlight(card, '.gloss-main');
+        highlight(example, '.gloss-text');
+        if (!item.morphs[ex.target_index]) highlight(card, '.entry-header .morph');
+    }
+    if (row === pos && item.pos?.[ex.target_index]) highlight(card, '.pos-badge');
+    if (row === trans) highlight(example, '.example-trans');
 }
 
 function markPreviewSources() {
@@ -2357,8 +2447,7 @@ function markPreviewSources() {
     if (origin.hidden || !activeTxt) return;
     origin.textContent = `確認中：${activeTxt.name}`;
     const card = document.getElementById('previewCard');
-    const form = card.querySelector('.examples-section select');
-    const examples = form?.selectedIndex > 0 ? previewEntry.examples.filter(ex => exampleForm(ex) === form.value) : previewEntry.examples;
+    const examples = visiblePreviewExamples();
     const items = new Set(activeTxt.items);
     const nodes = card.querySelectorAll('.example');
     const first = examples.findIndex(ex => items.has(sourceByExample.get(ex)));
@@ -2380,6 +2469,7 @@ function markPreviewSources() {
 function filterExampleForm(select) {
     showExampleForm(select, previewEntry);
     markPreviewSources();
+    updateManualPreview();
 }
 
 function searchAllomorph(form) {
