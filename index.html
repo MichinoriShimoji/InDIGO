@@ -288,7 +288,7 @@
         .txt-mapping label { display: grid; grid-template-columns: minmax(9em, 1fr) minmax(0, 3fr); align-items: center; gap: 8px; margin-bottom: 8px; }
         .txt-mapping select { width: 100%; padding: 6px; }
         .txt-preview { margin-top: 15px; padding-top: 12px; border-top: 1px solid #ced4da; }
-        .txt-preview h3 { font-size: 15px; margin: 0 0 8px; }
+        #previewHeadword { max-width: 100%; margin-bottom: 12px; padding: 5px; }
         .txt-preview summary { cursor: pointer; font-size: 13px; }
         .txt-preview details { overflow-x: auto; }
         .txt-preview table { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
@@ -473,6 +473,25 @@
         }
     </style>
     <style id="exampleStyles">
+        .entry { padding: 14px 20px; border-radius: 10px; margin-bottom: 8px; background: #ffffff; border: 1px solid #e3e6f0; border-left: 4px solid #3949ab; transition: box-shadow 0.15s, border-left-color 0.15s; }
+        .entry:hover { box-shadow: 0 3px 12px rgba(57,73,171,0.12); border-left-color: #1a237e; background: #fafbff; }
+        .entry-header { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+        .entry-header-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .morph { font-size: 26px; font-weight: bold; color: #1a1a2e; line-height: 1.2; }
+        .morph-index { font-size: 13px; color: #6c757d; vertical-align: super; }
+        .pos-badge { padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .entry-header-forms { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 0; }
+        .phoneme { font-size: 15px; color: #6c757d; font-family: 'Consolas', 'Monaco', monospace; }
+        .ipa { font-size: 15px; color: #3949ab; font-family: 'Doulos SIL', 'Charis SIL', 'Gentium Plus', 'Noto Sans', sans-serif; line-height: 1.6; }
+        .gloss-main { font-size: 17px; color: #2d3436; margin-top: 2px; }
+        .allomorphs { font-size: 13px; color: #6c757d; margin: 8px 0; padding: 6px 10px; background: #f8f9fa; border-radius: 4px; border-left: 3px solid #856404; }
+        .allomorphs::before { content: "異形態: "; font-weight: bold; color: #856404; }
+        .allomorph-item { display: inline-block; background: #e9ecef; padding: 2px 8px; border-radius: 3px; margin: 2px 3px 2px 0; font-family: monospace; font-size: 14px; }
+        .allomorph-link { cursor: pointer; background: #d4edda; border: 1px solid #28a745; color: #155724; }
+        .allomorph-link:hover { background: #c3e6cb; }
+        .examples-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #dee2e6; }
+        .examples-title { font-size: 12px; font-weight: bold; color: #6c757d; margin-bottom: 8px; }
+        .pos-V { background: #cce5ff; color: #004085; } .pos-N { background: #d4edda; color: #155724; } .pos-AUX { background: #fff3cd; color: #856404; } .pos-ADJ { background: #f8d7da; color: #721c24; } .pos-ADV { background: #e2d5f1; color: #5a2d82; } .pos-PRN { background: #d1ecf1; color: #0c5460; } .pos-CONJ { background: #d4edda; color: #155724; } .pos-CP { background: #ffeaa7; color: #856404; } .pos-ISP { background: #dfe6e9; color: #2d3436; } .pos-SFP { background: #fab1a0; color: #6c3d00; } .pos-INTJ { background: #fd79a8; color: #6c1e3d; } .pos-VAFX { background: #74b9ff; color: #003366; } .pos-NAFX { background: #a29bfe; color: #2d1f5c; } .pos-FN { background: #81ecec; color: #006266; } .pos-PN { background: #ffeaa7; color: #6c5000; } .pos-NUM { background: #fdcb6e; color: #5a4000; } .pos-CJP { background: #00cec9; color: #006266; } .pos-LP { background: #a8e6cf; color: #1b5e20; } .pos-CLF { background: #b2bec3; color: #2d3436; } .pos-default { background: #e9ecef; color: #495057; }
         .example { margin-bottom: 12px; padding: 10px; background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%); border-radius: 8px; font-size: 13px; }
         .example-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
         .play-btn { width: 32px; height: 32px; border: none; border-radius: 50%; background: linear-gradient(135deg, #3949ab 0%, #1a237e 100%); color: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
@@ -538,6 +557,14 @@
             <div id="txtLayerConfigList"></div>
         </div>
         
+        <section class="section" id="entryPreview" hidden>
+            <h2>生成後のInDIGO辞書での表示例</h2>
+            <label for="previewHeadword">表示する見出し語</label>
+            <select id="previewHeadword"></select>
+            <div id="previewCard" aria-live="polite"></div>
+            <audio id="mainAudio" hidden></audio>
+        </section>
+
         <!-- Step 2: 音声URLリスト（オプション） -->
         <div class="section" id="audioSection" style="display:none;">
             <h2><span class="step">2</span> 音声URLリスト（オプション）</h2>
@@ -1428,7 +1455,177 @@ function renderExampleCard(ex, playBtn = '') {
     return `<div class="example"><div class="example-header">${playBtn}${speakerHtml}<div class="example-text">${escapeHtml(ex.text)}</div></div><div class="interlinear">${interlinear}</div>${transHtml}</div>`;
 }
 
-function renderTxtPreview(file) {
+async function playAudio(url, startTime, endTime, btn) {
+    const audio = document.getElementById('mainAudio');
+
+    // LaTeXスタイルのUTFエスケープを変換
+    // 例: \UTF{0268} → ɨ
+    url = url.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
+        return String.fromCodePoint(parseInt(hex, 16));
+    });
+
+    // 既に再生中の場合は停止
+    if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
+        audio.pause();
+        btn.classList.remove('playing');
+        btn.textContent = '▶';
+        currentlyPlaying = null;
+        return;
+    }
+
+    // 前の再生を停止
+    if (currentlyPlaying) {
+        audio.pause();
+        if (currentlyPlaying.button) {
+            currentlyPlaying.button.classList.remove('playing');
+            currentlyPlaying.button.textContent = '▶';
+        }
+    }
+
+    btn.classList.add('playing');
+    btn.textContent = '⏳';
+
+    // ファイル全体を再生するか、範囲再生するかを判定
+    const playFullFile = (!startTime && !endTime) || (startTime === 0 && endTime === 0);
+
+    // 再生終了チェック（範囲再生の場合のみ）
+    const checkEnd = () => {
+        if (!playFullFile && audio.currentTime >= endTime) {
+            audio.pause();
+            btn.classList.remove('playing');
+            btn.textContent = '▶';
+            currentlyPlaying = null;
+        } else if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
+            requestAnimationFrame(checkEnd);
+        }
+    };
+
+    // 再生終了イベント（ファイル全体再生の場合）
+    const onEnded = () => {
+        btn.classList.remove('playing');
+        btn.textContent = '▶';
+        currentlyPlaying = null;
+        audio.removeEventListener('ended', onEnded);
+    };
+
+    // 再生開始
+    const startPlay = async (finalUrl) => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.src = finalUrl;
+
+        if (playFullFile) {
+            audio.addEventListener('ended', onEnded);
+        }
+
+        try {
+            await audio.play();
+            if (!playFullFile) {
+                audio.currentTime = startTime;
+                requestAnimationFrame(checkEnd);
+            }
+            btn.textContent = '⏹';
+            currentlyPlaying = { button: btn, endTime };
+            return true;
+        } catch (error) {
+            console.log('Play failed:', error.name, error.message);
+            audio.removeEventListener('ended', onEnded);
+            return false;
+        }
+    };
+
+    // 直接URLで試す
+    if (await startPlay(url)) return;
+
+    // CORSプロキシを試す
+    console.log('Trying CORS proxy...');
+    if (await startPlay('https://corsproxy.io/?' + encodeURIComponent(url))) return;
+
+    // 別のプロキシを試す
+    console.log('Trying alternative proxy...');
+    if (await startPlay('https://api.allorigins.win/raw?url=' + encodeURIComponent(url))) return;
+
+    // 全て失敗
+    console.log('All attempts failed');
+    btn.classList.remove('playing');
+    btn.textContent = '❌';
+}
+
+function getPosClass(pos) { const known = ['V','N','AUX','ADJ','ADV','PRN','CONJ','CP','ISP','SFP','INTJ','VAFX','NAFX','FN','PN','NUM','CLF','CJP','LP']; return known.includes(pos) ? 'pos-'+pos : 'pos-default'; }
+function highlightText(text, query) {
+    if (!text || !query) return escapeHtml(text);
+    const i = text.toLowerCase().indexOf(query.toLowerCase());
+    if (i < 0) return escapeHtml(text);
+    return escapeHtml(text.slice(0, i)) + '<span class="highlight">' + escapeHtml(text.slice(i, i + query.length)) + '</span>' + escapeHtml(text.slice(i + query.length));
+}
+
+function renderExample(ex) {
+    const url = escapeHtml(ex.audio_file).replace(/"/g, '&quot;');
+    const button = ex.audio_file ? `<button class="play-btn" data-url="${url}" onclick="playAudio(this.dataset.url, ${Number(ex.start_time) || 0}, ${Number(ex.end_time) || 0}, this)">▶</button>` : '';
+    return renderExampleCard(ex, button);
+}
+
+function normalizeMorph(text) {
+    if (!text) return '';
+    return text.replace(/^'+/, '').replace(/[.,]/g, '').toLowerCase();
+}
+
+function renderAllomorph(allo, headwords) {
+    const label = escapeHtml(allo);
+    if (headwords.has(normalizeMorph(allo))) {
+        return `<span class="allomorph-item allomorph-link" data-form="${label.replace(/"/g, '&quot;')}" onclick="searchAllomorph(this.dataset.form)">🔗 ${label}</span>`;
+    }
+    return `<span class="allomorph-item">${label}</span>`;
+}
+
+function showExampleForm(select, entry) {
+    const section = select.closest('.examples-section');
+    const examples = select.selectedIndex === 0 ? entry.examples : entry.examples.filter(ex => exampleForm(ex) === select.value);
+    section.querySelector('.example-list').innerHTML = examples.map(renderExample).join('');
+}
+
+function renderEntry(item, index, headwords, q = '', matchesQuery = () => false) {
+    const posClass = getPosClass(item.pos), indexHtml = item.morph_index ? `<span class="morph-index">${escapeHtml(item.morph_index)}</span>` : '';
+    let allomorphsHtml = item.allomorphs?.length ? `<div class="allomorphs">${item.allomorphs.map(a => renderAllomorph(a, headwords)).join('')}</div>` : '';
+    const formsHtml = (item.phoneme || item.ipa)
+        ? `<div class="entry-header-forms">${item.phoneme ? `<span class="phoneme">${escapeHtml(item.phoneme)}</span>` : ''}${item.ipa ? `<span class="ipa">[${escapeHtml(item.ipa)}]</span>` : ''}</div>`
+        : '';
+    let examplesHtml = '';
+    if (item.examples?.length) {
+        const tc = item.examples.filter(e => e.trans).length, ac = item.examples.filter(e => e.audio_file).length;
+        let formFilter = '';
+        let visible = item.examples;
+        if (item.allomorphs?.length) {
+            const groups = groupExamplesByForm(item.examples);
+            const forms = new Set([item.morph, ...item.allomorphs, ...groups.keys()]);
+            const options = [new Option('すべて（' + item.examples.length + '件）', '')];
+            for (const form of forms) {
+                const examples = groups.get(form) || [];
+                const option = new Option((form || '語形不明') + '（' + examples.length + '件）', form);
+                if (form && item.allomorphs.includes(form) && matchesQuery(form)) {
+                    option.defaultSelected = true;
+                    visible = examples;
+                }
+                options.push(option);
+            }
+            formFilter = '<label>用例の語形 <select onchange="filterExampleForm(this)">' + options.map(o => o.outerHTML).join('') + '</select></label>';
+        }
+        examplesHtml = `<div class="examples-section" data-entry="${index}"><div class="examples-title">📖 用例 ${item.examples.length}件${tc ? `（和訳${tc}件）` : ''}${ac ? ` 🔊${ac}件` : ''}</div>${formFilter}<div class="example-list">${visible.map(renderExample).join('')}</div></div>`;
+    }
+    return `<div class="entry">
+        <div class="entry-header">
+            <div class="entry-header-top">
+                <span class="morph">${highlightText(item.morph, q)}${indexHtml}</span>
+                <span class="pos-badge ${posClass}">${escapeHtml(item.pos || '?')}</span>
+            </div>
+            ${formsHtml}
+            <div class="gloss-main">${highlightText(item.gloss, q)}</div>
+        </div>
+        ${allomorphsHtml}${examplesHtml}
+    </div>`;
+}
+
+function renderAlignment(file) {
     const item = file.items[file.sampleIndex];
     const fields = [['形態素', item.morphs], ['グロス', item.gloss]];
     if (file.mapping.pos !== null) fields.push(['品詞', item.pos || []]);
@@ -1437,10 +1634,7 @@ function renderTxtPreview(file) {
     ).join('');
     const unmatched = file.items.filter(i => i._alignmentMismatch).map(i => `(${i._sentence_id})`);
     const notice = unmatched.length ? `<p>形態素・グロス・品詞のうち、取り込む層の区切りがそろわない文（${unmatched.length}件）：${unmatched.join('、')}</p>` : '';
-    const target = item.morphs.findIndex((m, i) => m && m !== 'XXX' && item.gloss[i]);
-    const card = renderExampleCard({ ...item, glosses: item.gloss, speaker: item._speaker, target_index: target });
-    return `<h3>生成後のInDIGO辞書での表示例（文 ${item._sentence_id}）</h3>${card}
-        <details><summary>形態素・グロス・品詞の対応を確認</summary><table><tbody>${rows}</tbody></table></details>${notice}`;
+    return `<details><summary>文 ${item._sentence_id} の形態素・グロス・品詞の対応を確認</summary><table><tbody>${rows}</tbody></table></details>${notice}`;
 }
 
 function updateTxtLayerConfigList() {
@@ -1475,13 +1669,13 @@ function updateTxtLayerConfigList() {
             select.onchange = () => {
                 file.mapping[key] = select.value === '' ? null : Number(select.value);
                 file.items = readMappedItems(file);
-                preview.innerHTML = renderTxtPreview(file);
+                preview.innerHTML = renderAlignment(file);
                 rebuildDictionary();
             };
             label.append(select);
             panel.append(label);
         });
-        preview.innerHTML = renderTxtPreview(file);
+        preview.innerHTML = renderAlignment(file);
         panel.append(preview);
         container.append(panel);
     }
@@ -1624,6 +1818,7 @@ function updateAudioUrlList() {
             const urls = text.trim().split('\n').map(u => u.trim()).filter(u => u && u.startsWith('http'));
             
             audioUrls[fileName] = urls;
+            renderEntryPreview();
             
             const countEl = container.querySelector(`.url-count[data-file="${fileName}"]`);
             if (countEl) {
@@ -1661,6 +1856,7 @@ function updateAudioUrlList() {
                 // テキストエリアに設定
                 textarea.value = urls.join('\n');
                 audioUrls[fileName] = urls;
+                renderEntryPreview();
                 
                 status.textContent = `✅ ${urls.length}件の音声ファイルを取得しました`;
                 status.className = 'zenodo-status success';
@@ -1825,6 +2021,7 @@ function rebuildDictionary() {
         document.getElementById('btnGenerate').disabled = true;
         dictionaryData = [];
     }
+    updatePreviewChoices();
     updateExampleRange();
 }
 
@@ -1932,9 +2129,68 @@ function removeFile(index) {
 // HTML Generation
 // ============================================================================
 
+let previewEntry;
+let previewHeadwords = new Set();
+let currentlyPlaying = null;
+
+function updatePreviewChoices() {
+    const select = document.getElementById('previewHeadword');
+    const previous = select.value;
+    const sampleFile = loadedFiles.find(file => file.type === 'txt');
+    const sample = sampleFile?.items[sampleFile.sampleIndex];
+    let sampleIndex = -1;
+    let firstPosition = Infinity;
+    select.replaceChildren();
+    previewHeadwords = new Set(dictionaryData.map(entry => normalizeMorph(entry.morph)));
+    dictionaryData.forEach((entry, index) => {
+        const key = JSON.stringify([entry.morph, entry.pos, entry.gloss]);
+        select.add(new Option([entry.morph, entry.pos, entry.gloss].filter(Boolean).join('　'), key));
+        if (sample && !previous) {
+            for (const ex of entry.examples) {
+                if (sourceByExample.get(ex) === sample && ex.target_index < firstPosition) {
+                    firstPosition = ex.target_index;
+                    sampleIndex = index;
+                }
+            }
+        }
+    });
+    select.value = previous;
+    if (select.selectedIndex < 0 && dictionaryData.length) select.selectedIndex = Math.max(sampleIndex, 0);
+    document.getElementById('entryPreview').hidden = !dictionaryData.length;
+}
+
+function renderEntryPreview() {
+    const card = document.getElementById('previewCard');
+    const index = document.getElementById('previewHeadword').selectedIndex;
+    const entry = dictionaryData[index];
+    if (currentlyPlaying) {
+        document.getElementById('mainAudio').pause();
+        currentlyPlaying = null;
+    }
+    if (!entry || (document.getElementById('exampleLimit').value === 'custom' && !document.getElementById('exampleCount').validity.valid)) {
+        previewEntry = null;
+        card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : '';
+        return;
+    }
+    [previewEntry] = prepareOutputEntries([entry]);
+    card.innerHTML = renderEntry(previewEntry, index, previewHeadwords);
+}
+
+function filterExampleForm(select) {
+    showExampleForm(select, previewEntry);
+}
+
+function searchAllomorph(form) {
+    const index = dictionaryData.findIndex(entry => normalizeMorph(entry.morph) === normalizeMorph(form));
+    if (index < 0) return;
+    document.getElementById('previewHeadword').selectedIndex = index;
+    renderEntryPreview();
+}
+
 function updateExampleControls() {
     document.getElementById('exampleCountControls').hidden = document.getElementById('exampleLimit').value !== 'custom';
     document.getElementById('outputSection').classList.remove('show');
+    renderEntryPreview();
 }
 
 function selectExamples(examples, limit, perForm) {
@@ -1959,10 +2215,37 @@ function selectExamples(examples, limit, perForm) {
     return examples.filter(ex => selected.has(ex));
 }
 
-function generateHTML() {
+function prepareOutputEntries(entries) {
     const limitCount = document.getElementById('exampleLimit').value === 'custom';
     const count = document.getElementById('exampleCount');
     const perForm = document.getElementById('exampleUnit').value === 'form';
+    const urlsByItem = new Map();
+    const urlsByText = new Map();
+    const positions = new Map();
+    for (const item of corpusData) {
+        const source = item._source_file;
+        const position = positions.get(source) || 0;
+        positions.set(source, position + 1);
+        const url = audioUrls[source]?.[item._sentence_id !== undefined ? item._sentence_id - 1 : position];
+        if (url) urlsByItem.set(item, url);
+        if (!urlsByText.has(item.text)) urlsByText.set(item.text, url);
+    }
+
+    return entries.map(entry => {
+        const selected = limitCount ? selectExamples(entry.examples, count.valueAsNumber, perForm) : entry.examples;
+        const examples = selected.map(ex => {
+            if (ex.audio_file !== undefined || !urlsByItem.size) return ex;
+            const source = sourceByExample.get(ex);
+            const url = source ? urlsByItem.get(source) : urlsByText.get(ex.text);
+            return url ? { ...ex, audio_file: url, start_time: 0, end_time: 0 } : ex;
+        });
+        return { ...entry, examples };
+    });
+}
+
+function generateHTML() {
+    const limitCount = document.getElementById('exampleLimit').value === 'custom';
+    const count = document.getElementById('exampleCount');
     if (limitCount && !count.reportValidity()) return;
 
     const langName = document.getElementById('langNameInput').value || '対象言語';
@@ -1989,28 +2272,7 @@ function generateHTML() {
         return;
     }
     
-    const urlsByItem = new Map();
-    const urlsByText = new Map();
-    const positions = new Map();
-    for (const item of corpusData) {
-        const source = item._source_file;
-        const position = positions.get(source) || 0;
-        positions.set(source, position + 1);
-        const url = audioUrls[source]?.[item._sentence_id !== undefined ? item._sentence_id - 1 : position];
-        if (url) urlsByItem.set(item, url);
-        if (!urlsByText.has(item.text)) urlsByText.set(item.text, url);
-    }
-
-    const output = dictionaryData.map(entry => {
-        const selected = limitCount ? selectExamples(entry.examples, count.valueAsNumber, perForm) : entry.examples;
-        const examples = selected.map(ex => {
-            if (ex.audio_file !== undefined || !urlsByItem.size) return ex;
-            const source = sourceByExample.get(ex);
-            const url = source ? urlsByItem.get(source) : urlsByText.get(ex.text);
-            return url ? { ...ex, audio_file: url, start_time: 0, end_time: 0 } : ex;
-        });
-        return { ...entry, examples };
-    });
+    const output = prepareOutputEntries(dictionaryData);
     const html = generateDictionaryHTML(langName, title, subtitle, output, headerImageData, mapEmbedUrl);
     
     // Create download link
@@ -2109,26 +2371,7 @@ function generateDictionaryHTML(langName, title, subtitle, dictionary, headerIma
         .filter-btn.active { background: #3949ab; color: white; }
         .stats { padding: 10px 30px; background: #fff3cd; font-size: 13px; color: #856404; }
         .dictionary-list { overflow-y: auto; max-height: 60vh; padding: 12px 16px; background: #f0f2f8; }
-        .entry { padding: 14px 20px; border-radius: 10px; margin-bottom: 8px; background: #ffffff; border: 1px solid #e3e6f0; border-left: 4px solid #3949ab; transition: box-shadow 0.15s, border-left-color 0.15s; }
-        .entry:hover { box-shadow: 0 3px 12px rgba(57,73,171,0.12); border-left-color: #1a237e; background: #fafbff; }
-        .entry-header { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
-        .entry-header-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-        .morph { font-size: 26px; font-weight: bold; color: #1a1a2e; line-height: 1.2; }
-        .morph-index { font-size: 13px; color: #6c757d; vertical-align: super; }
-        .pos-badge { padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; }
-        .entry-header-forms { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 0; }
-        .phoneme { font-size: 15px; color: #6c757d; font-family: 'Consolas', 'Monaco', monospace; }
-        .ipa { font-size: 15px; color: #3949ab; font-family: 'Doulos SIL', 'Charis SIL', 'Gentium Plus', 'Noto Sans', sans-serif; line-height: 1.6; }
-        .gloss-main { font-size: 17px; color: #2d3436; margin-top: 2px; }
-        .allomorphs { font-size: 13px; color: #6c757d; margin: 8px 0; padding: 6px 10px; background: #f8f9fa; border-radius: 4px; border-left: 3px solid #856404; }
-        .allomorphs::before { content: "異形態: "; font-weight: bold; color: #856404; }
-        .allomorph-item { display: inline-block; background: #e9ecef; padding: 2px 8px; border-radius: 3px; margin: 2px 3px 2px 0; font-family: monospace; font-size: 14px; }
-        .allomorph-link { cursor: pointer; background: #d4edda; border: 1px solid #28a745; color: #155724; }
-        .allomorph-link:hover { background: #c3e6cb; }
-        .examples-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #dee2e6; }
-        .examples-title { font-size: 12px; font-weight: bold; color: #6c757d; margin-bottom: 8px; }
         ${document.getElementById('exampleStyles').textContent}
-        .pos-V { background: #cce5ff; color: #004085; } .pos-N { background: #d4edda; color: #155724; } .pos-AUX { background: #fff3cd; color: #856404; } .pos-ADJ { background: #f8d7da; color: #721c24; } .pos-ADV { background: #e2d5f1; color: #5a2d82; } .pos-PRN { background: #d1ecf1; color: #0c5460; } .pos-CONJ { background: #d4edda; color: #155724; } .pos-CP { background: #ffeaa7; color: #856404; } .pos-ISP { background: #dfe6e9; color: #2d3436; } .pos-SFP { background: #fab1a0; color: #6c3d00; } .pos-INTJ { background: #fd79a8; color: #6c1e3d; } .pos-VAFX { background: #74b9ff; color: #003366; } .pos-NAFX { background: #a29bfe; color: #2d1f5c; } .pos-FN { background: #81ecec; color: #006266; } .pos-PN { background: #ffeaa7; color: #6c5000; } .pos-NUM { background: #fdcb6e; color: #5a4000; } .pos-CJP { background: #00cec9; color: #006266; } .pos-LP { background: #a8e6cf; color: #1b5e20; } .pos-CLF { background: #b2bec3; color: #2d3436; } .pos-default { background: #e9ecef; color: #495057; }
         .no-results { padding: 40px; text-align: center; color: #6c757d; }
         footer { padding: 15px 30px; background: #f8f9fa; text-align: center; font-size: 12px; color: #6c757d; }
         .highlight { background: #fff3cd; padding: 0 2px; border-radius: 2px; }
@@ -2209,101 +2452,7 @@ let searchTargets = { morph: true, gloss: true, pos: true, trans: true, allo: tr
 let currentlyPlaying = null;
 
 // 音声を再生
-async function playAudio(url, startTime, endTime, btn) {
-    const audio = document.getElementById('mainAudio');
-    
-    // LaTeXスタイルのUTFエスケープを変換
-    // 例: \UTF{0268} → ɨ
-    url = url.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
-        return String.fromCodePoint(parseInt(hex, 16));
-    });
-    
-    // 既に再生中の場合は停止
-    if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
-        audio.pause();
-        btn.classList.remove('playing');
-        btn.textContent = '▶';
-        currentlyPlaying = null;
-        return;
-    }
-    
-    // 前の再生を停止
-    if (currentlyPlaying) {
-        audio.pause();
-        if (currentlyPlaying.button) {
-            currentlyPlaying.button.classList.remove('playing');
-            currentlyPlaying.button.textContent = '▶';
-        }
-    }
-    
-    btn.classList.add('playing');
-    btn.textContent = '⏳';
-    
-    // ファイル全体を再生するか、範囲再生するかを判定
-    const playFullFile = (!startTime && !endTime) || (startTime === 0 && endTime === 0);
-    
-    // 再生終了チェック（範囲再生の場合のみ）
-    const checkEnd = () => {
-        if (!playFullFile && audio.currentTime >= endTime) {
-            audio.pause();
-            btn.classList.remove('playing');
-            btn.textContent = '▶';
-            currentlyPlaying = null;
-        } else if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
-            requestAnimationFrame(checkEnd);
-        }
-    };
-    
-    // 再生終了イベント（ファイル全体再生の場合）
-    const onEnded = () => {
-        btn.classList.remove('playing');
-        btn.textContent = '▶';
-        currentlyPlaying = null;
-        audio.removeEventListener('ended', onEnded);
-    };
-    
-    // 再生開始
-    const startPlay = async (finalUrl) => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.src = finalUrl;
-        
-        if (playFullFile) {
-            audio.addEventListener('ended', onEnded);
-        }
-        
-        try {
-            await audio.play();
-            if (!playFullFile) {
-                audio.currentTime = startTime;
-                requestAnimationFrame(checkEnd);
-            }
-            btn.textContent = '⏹';
-            currentlyPlaying = { button: btn, endTime };
-            return true;
-        } catch (error) {
-            console.log('Play failed:', error.name, error.message);
-            audio.removeEventListener('ended', onEnded);
-            return false;
-        }
-    };
-    
-    // 直接URLで試す
-    if (await startPlay(url)) return;
-    
-    // CORSプロキシを試す
-    console.log('Trying CORS proxy...');
-    if (await startPlay('https://corsproxy.io/?' + encodeURIComponent(url))) return;
-    
-    // 別のプロキシを試す
-    console.log('Trying alternative proxy...');
-    if (await startPlay('https://api.allorigins.win/raw?url=' + encodeURIComponent(url))) return;
-    
-    // 全て失敗
-    console.log('All attempts failed');
-    btn.classList.remove('playing');
-    btn.textContent = '❌';
-}
+${playAudio.toString()}
 
 // ページ読み込み後にプリロード開始
 // 音声プリロードは削除（シンプルなアプローチに変更）
@@ -2313,27 +2462,13 @@ const gojuonRows = [{label:'あ',chars:'あいうえおアイウエオ'},{label:
 
 function getGojuonRow(str) { if (!str) return '他'; const r = glossReading[str], f = r ? r.charAt(0) : str.charAt(0); for (const row of gojuonRows) if (row.chars.includes(f)) return row.label; return '他'; }
 function getGojuonSortKey(str) { if (!str) return 'ん999'; if (glossReading[str]) return glossReading[str]; const first = str.charAt(0); if ((first >= 'ぁ' && first <= 'ん') || (first >= 'ァ' && first <= 'ン')) return str; return 'ん999' + str; }
-function getPosClass(pos) { const known = ['V','N','AUX','ADJ','ADV','PRN','CONJ','CP','ISP','SFP','INTJ','VAFX','NAFX','FN','PN','NUM','CLF','CJP','LP']; return known.includes(pos) ? 'pos-'+pos : 'pos-default'; }
-function highlightText(text, q) { 
-    if (!q || !text) return text || ''; 
-    try { 
-        const lower = text.toLowerCase();
-        const qLower = q.toLowerCase();
-        const idx = lower.indexOf(qLower);
-        if (idx === -1) return text;
-        return text.substring(0, idx) + '<span class="highlight">' + text.substring(idx, idx + q.length) + '</span>' + text.substring(idx + q.length);
-    } catch(e) { return text; } 
-}
+${getPosClass.toString()}
+${highlightText.toString()}
 
 ${escapeHtml.toString()}
 ${renderExampleCard.toString()}
 
-function renderExample(ex) {
-    const { audio_file, start_time, end_time } = ex;
-    const safeAudioFile = audio_file ? audio_file.replace(/'/g, "\\\\'") : '';
-    let playBtn = audio_file ? \`<button class="play-btn" onclick="playAudio('\${safeAudioFile}', \${start_time || 0}, \${end_time || 0}, this)">▶</button>\` : '';
-    return renderExampleCard(ex, playBtn);
-}
+${renderExample.toString()}
 
 // 検索用：境界記号を除去（headwordSetより前に定義）
 function stripBoundary(text) {
@@ -2388,10 +2523,7 @@ function getCompareSortKey(item) {
 }
 
 // 境界記号を保持しつつ正規化（シングルクォート、ピリオド、カンマを除去）
-function normalizeMorph(text) {
-    if (!text) return '';
-    return text.replace(/^'+/, '').replace(/[.,]/g, '').toLowerCase();
-}
+${normalizeMorph.toString()}
 
 // 見出し語セットを構築（異形態リンク用）- 境界記号を保持
 const headwordSet = new Set(dictionaryData.map(d => normalizeMorph(d.morph)));
@@ -2415,61 +2547,14 @@ function searchAllomorph(morph) {
 }
 
 // 異形態のHTML生成（見出し語として存在すればリンク化）- 境界記号を区別
-function renderAllomorph(allo) {
-    const normalized = normalizeMorph(allo);
-    if (headwordSet.has(normalized)) {
-        return \`<span class="allomorph-item allomorph-link" onclick="searchAllomorph('\${allo.replace(/'/g, "\\\\'")}')">🔗 \${allo}</span>\`;
-    }
-    return \`<span class="allomorph-item">\${allo}</span>\`;
-}
+${renderAllomorph.toString()}
 
+${showExampleForm.toString()}
 function filterExampleForm(select) {
-    const section = select.closest('.examples-section');
-    const entry = dictionaryData[Number(section.dataset.entry)];
-    const examples = select.selectedIndex === 0 ? entry.examples : entry.examples.filter(ex => exampleForm(ex) === select.value);
-    section.querySelector('.example-list').innerHTML = examples.map(renderExample).join('');
+    showExampleForm(select, dictionaryData[Number(select.closest('.examples-section').dataset.entry)]);
 }
 
-function renderEntry(item, q) {
-    const posClass = getPosClass(item.pos), indexHtml = item.morph_index ? \`<span class="morph-index">\${item.morph_index}</span>\` : '';
-    let allomorphsHtml = item.allomorphs?.length ? \`<div class="allomorphs">\${item.allomorphs.map(a => renderAllomorph(a)).join('')}</div>\` : '';
-    const formsHtml = (item.phoneme || item.ipa)
-        ? \`<div class="entry-header-forms">\${item.phoneme ? \`<span class="phoneme">\${item.phoneme}</span>\` : ''}\${item.ipa ? \`<span class="ipa">[\${item.ipa}]</span>\` : ''}</div>\`
-        : '';
-    let examplesHtml = '';
-    if (item.examples?.length) {
-        const tc = item.examples.filter(e => e.trans).length, ac = item.examples.filter(e => e.audio_file).length;
-        let formFilter = '';
-        let visible = item.examples;
-        if (item.allomorphs?.length) {
-            const groups = groupExamplesByForm(item.examples);
-            const forms = new Set([item.morph, ...item.allomorphs, ...groups.keys()]);
-            const options = [new Option('すべて（' + item.examples.length + '件）', '')];
-            for (const form of forms) {
-                const examples = groups.get(form) || [];
-                const option = new Option((form || '語形不明') + '（' + examples.length + '件）', form);
-                if (form && q && searchTargets.allo && item.allomorphs.includes(form) && matchMorphSearch(form, q, 'exact')) {
-                    option.defaultSelected = true;
-                    visible = examples;
-                }
-                options.push(option);
-            }
-            formFilter = '<label>用例の語形 <select onchange="filterExampleForm(this)">' + options.map(o => o.outerHTML).join('') + '</select></label>';
-        }
-        examplesHtml = \`<div class="examples-section" data-entry="\${entryIndices.get(item)}"><div class="examples-title">📖 用例 \${item.examples.length}件\${tc ? \`（和訳\${tc}件）\` : ''}\${ac ? \` 🔊\${ac}件\` : ''}</div>\${formFilter}<div class="example-list">\${visible.map(renderExample).join('')}</div></div>\`;
-    }
-    return \`<div class="entry">
-        <div class="entry-header">
-            <div class="entry-header-top">
-                <span class="morph">\${highlightText(item.morph, q)}\${indexHtml}</span>
-                <span class="pos-badge \${posClass}">\${item.pos || '?'}</span>
-            </div>
-            \${formsHtml}
-            <div class="gloss-main">\${highlightText(item.gloss, q)}</div>
-        </div>
-        \${allomorphsHtml}\${examplesHtml}
-    </div>\`;
-}
+${renderEntry.toString()}
 
 function getSortedData() {
     return [...dictionaryData].sort((a, b) => getCompareSortKey(a).localeCompare(getCompareSortKey(b), 'ja') || (a.pos || '').localeCompare(b.pos || ''));
@@ -2542,7 +2627,7 @@ function filterData() {
 function render() {
     const list = document.getElementById('dictionaryList'), stats = document.getElementById('stats');
     const filtered = filterData();
-    list.innerHTML = filtered.length === 0 ? '<div class="no-results">該当する語が見つかりません</div>' : filtered.map(item => renderEntry(item, searchQuery)).join('');
+    list.innerHTML = filtered.length === 0 ? '<div class="no-results">該当する語が見つかりません</div>' : filtered.map(item => renderEntry(item, entryIndices.get(item), headwordSet, searchQuery, form => searchTargets.allo && matchMorphSearch(form, searchQuery, 'exact'))).join('');
     const exCount = filtered.reduce((s, i) => s + (i.examples?.length || 0), 0), transCount = filtered.reduce((s, i) => s + (i.examples?.filter(e => e.trans).length || 0), 0), audioCount = filtered.reduce((s, i) => s + (i.examples?.filter(e => e.audio_file).length || 0), 0);
     stats.textContent = \`表示: \${filtered.length}語（用例: \${exCount}件、和訳: \${transCount}件、音声: \${audioCount}件）\`;
 }
@@ -2744,6 +2829,7 @@ function handleFiles(files) {
     fileInput.value = '';
 }
 
+document.getElementById('previewHeadword').onchange = renderEntryPreview;
 document.getElementById('btnGenerate').onclick = generateHTML;
 document.getElementById('exampleLimit').onchange = updateExampleControls;
 document.getElementById('exampleUnit').onchange = updateExampleRange;
