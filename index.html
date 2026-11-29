@@ -13,7 +13,7 @@
             padding: 20px;
         }
         .container { 
-            max-width: 800px; 
+            width: 100%;
             margin: 0 auto; 
             background: white;
             border-radius: 16px;
@@ -296,6 +296,31 @@
         .txt-preview p { font-size: 13px; margin-top: 6px; }
         @media (max-width: 550px) { .txt-mapping label { grid-template-columns: 1fr; gap: 2px; } }
 
+        .mapping-workspace > .section { min-width: 0; }
+        #previewCard { overflow-wrap: anywhere; }
+        @media (min-width: 900px) {
+            .mapping-workspace:has(#txtLayerSection:not([hidden])):has(#entryPreview:not([hidden])) {
+                display: grid;
+                grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+            }
+            .mapping-workspace > .section { padding: 20px clamp(16px, 1.8vw, 30px); }
+            #txtLayerSection:not([hidden]) + #entryPreview { border-left: 1px solid #dee2e6; }
+            #txtLayerConfigList, #previewCard { max-height: 65vh; overflow: auto; }
+            header { padding: 18px 30px; }
+            header h1 { font-size: 3rem; margin-bottom: 4px; }
+            header .credits { margin-top: 6px; }
+            .section:has(.file-tag) .drop-zone { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 16px; }
+            .section:has(.file-tag) .drop-zone-icon { font-size: 24px; margin: 0; }
+            .stats-box { display: flex; align-items: center; gap: 20px; padding: 8px 15px; }
+            .stats-box h3 { margin: 0; }
+            .stats-grid { display: flex; gap: 24px; }
+            .stat-item { display: flex; align-items: baseline; gap: 4px; }
+        }
+        @media (max-width: 600px) {
+            body { padding: 8px; }
+            .section { padding: 18px 14px; }
+        }
+
         .audio-url-item {
             margin-bottom: 15px;
             padding: 15px;
@@ -550,20 +575,22 @@
             </div>
         </div>
         
-        <!-- Step 1.5: 層設定（TXT用） -->
-        <div class="section" id="txtLayerSection" style="display:none;">
-            <h2><span class="step">1.5</span> TXTの行を辞書の各層に割り当てる</h2>
-            <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">文番号の次を1行目として、辞書の各層に使う行を選んでください。同じ行を複数の層に使えます。選択はすぐに反映されます。</p>
-            <div id="txtLayerConfigList"></div>
+        <div class="mapping-workspace">
+            <!-- Step 1.5: 層設定（TXT用） -->
+            <div class="section" id="txtLayerSection" hidden>
+                <h2><span class="step">1.5</span> TXTの行を辞書の各層に割り当てる</h2>
+                <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">文番号の次を1行目として、辞書の各層に使う行を選んでください。同じ行を複数の層に使えます。選択はすぐに反映されます。</p>
+                <div id="txtLayerConfigList"></div>
+            </div>
+
+            <section class="section" id="entryPreview" hidden>
+                <h2>生成後のInDIGO辞書での表示例</h2>
+                <label for="previewHeadword">表示する見出し語</label>
+                <select id="previewHeadword"></select>
+                <div id="previewCard" aria-live="polite"></div>
+                <audio id="mainAudio" hidden></audio>
+            </section>
         </div>
-        
-        <section class="section" id="entryPreview" hidden>
-            <h2>生成後のInDIGO辞書での表示例</h2>
-            <label for="previewHeadword">表示する見出し語</label>
-            <select id="previewHeadword"></select>
-            <div id="previewCard" aria-live="polite"></div>
-            <audio id="mainAudio" hidden></audio>
-        </section>
 
         <!-- Step 2: 音声URLリスト（オプション） -->
         <div class="section" id="audioSection" style="display:none;">
@@ -1640,7 +1667,7 @@ function renderAlignment(file) {
 function updateTxtLayerConfigList() {
     const container = document.getElementById('txtLayerConfigList');
     const files = loadedFiles.filter(file => file.type === 'txt');
-    document.getElementById('txtLayerSection').style.display = files.length ? 'block' : 'none';
+    document.getElementById('txtLayerSection').hidden = !files.length;
     container.replaceChildren();
     const fields = [
         ['text0', '表示用原文', '形態素の行を使う'],
@@ -2011,7 +2038,7 @@ function rebuildDictionary() {
         
         const totalSentences = corpusData.length + csvDictionaryData.reduce((sum, e) => sum + (e.examples?.length || 0), 0);
         
-        document.getElementById('statsBox').style.display = 'block';
+        document.getElementById('statsBox').style.display = '';
         document.getElementById('statFiles').textContent = loadedFiles.length;
         document.getElementById('statSentences').textContent = totalSentences;
         document.getElementById('statEntries').textContent = dictionaryData.length;
