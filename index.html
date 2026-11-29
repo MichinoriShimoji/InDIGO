@@ -602,7 +602,6 @@
                 <select id="previewHeadword"></select>
                 <p id="previewOrigin" hidden></p>
                 <div id="previewCard" aria-live="polite"></div>
-                <audio id="mainAudio" hidden></audio>
             </section>
         </div>
 
@@ -611,7 +610,7 @@
             <h2><span class="step">2</span> 音声URLリスト（オプション）</h2>
             <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">
                 ZenodoレコードURLを入力して「取得」をクリックすると、音声ファイルのURLを自動取得します。<br>
-                または、URLリストを直接貼り付けることもできます。文番号順に対応させてください。
+                URLリストも貼り付けられます。016_…wav は文 (16) に対応します。すべて番号なしのURLなら、1行目を文 (1) として対応させます。空行は欠番にできます。
             </p>
             <div id="audioUrlInputs"></div>
         </div>
@@ -1417,7 +1416,6 @@ let loadedFiles = [];
 let activeTxt = null;
 let showAutoRows = false;
 let dictionaryData = [];
-let audioUrls = {};
 let csvDictionaryData = [];
 let headerImageData = '';   // Base64圧縮済み画像
 let mapEmbedUrl = '';       // Google Maps 埋め込みURL
@@ -1526,100 +1524,120 @@ function renderExampleCard(ex, playBtn = '') {
     return `<div class="example"><div class="example-header">${playBtn}${speakerHtml}<div class="example-text">${escapeHtml(ex.text)}</div></div><div class="interlinear">${interlinear}</div>${transHtml}</div>`;
 }
 
-async function playAudio(url, startTime, endTime, btn) {
-    const audio = document.getElementById('mainAudio');
-
-    // LaTeXスタイルのUTFエスケープを変換
-    // 例: \UTF{0268} → ɨ
-    url = url.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
-        return String.fromCodePoint(parseInt(hex, 16));
-    });
-
-    // 既に再生中の場合は停止
-    if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
-        audio.pause();
-        btn.classList.remove('playing');
-        btn.textContent = '▶';
-        currentlyPlaying = null;
-        return;
-    }
-
-    // 前の再生を停止
-    if (currentlyPlaying) {
-        audio.pause();
-        if (currentlyPlaying.button) {
-            currentlyPlaying.button.classList.remove('playing');
-            currentlyPlaying.button.textContent = '▶';
+class DictionaryAudioPlayer {
+    constructor() {
+        this.tracks = new Map();
+        this.active = null;
+        this.frame = 0;
+        if (navigator.connection?.saveData) return;
+        const warm = button => {
+            if (button) this.track(button.dataset.url, button.dataset.segment === 'true');
+        };
+        if ('IntersectionObserver' in window) {
+            this.observer = new IntersectionObserver(entries => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting && entry.target === this.firstButton) {
+                        this.observer.unobserve(entry.target);
+                        warm(entry.target);
+                    }
+                }
+            });
         }
-    }
-
-    btn.classList.add('playing');
-    btn.textContent = '⏳';
-
-    // ファイル全体を再生するか、範囲再生するかを判定
-    const playFullFile = (!startTime && !endTime) || (startTime === 0 && endTime === 0);
-
-    // 再生終了チェック（範囲再生の場合のみ）
-    const checkEnd = () => {
-        if (!playFullFile && audio.currentTime >= endTime) {
-            audio.pause();
-            btn.classList.remove('playing');
-            btn.textContent = '▶';
-            currentlyPlaying = null;
-        } else if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
-            requestAnimationFrame(checkEnd);
-        }
-    };
-
-    // 再生終了イベント（ファイル全体再生の場合）
-    const onEnded = () => {
-        btn.classList.remove('playing');
-        btn.textContent = '▶';
-        currentlyPlaying = null;
-        audio.removeEventListener('ended', onEnded);
-    };
-
-    // 再生開始
-    const startPlay = async (finalUrl) => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.src = finalUrl;
-
-        if (playFullFile) {
-            audio.addEventListener('ended', onEnded);
-        }
-
-        try {
-            await audio.play();
-            if (!playFullFile) {
-                audio.currentTime = startTime;
-                requestAnimationFrame(checkEnd);
+        document.addEventListener('focusin', event => warm(event.target.closest('.play-btn')));
+        document.addEventListener('pointerover', event => {
+            const button = event.target.closest('.play-btn');
+            if (button && event.pointerType === 'mouse') {
+                clearTimeout(this.hoverTimer);
+                this.hoverTimer = setTimeout(() => {
+                    if (button.matches(':hover') && button.isConnected) warm(button);
+                }, 100);
             }
-            btn.textContent = '⏹';
-            currentlyPlaying = { button: btn, endTime };
-            return true;
-        } catch (error) {
-            console.log('Play failed:', error.name, error.message);
-            audio.removeEventListener('ended', onEnded);
-            return false;
+        });
+    }
+
+    warmFirst(container) {
+        this.observer?.disconnect();
+        this.firstButton = container.querySelector('.play-btn');
+        if (this.firstButton) this.observer?.observe(this.firstButton);
+    }
+
+    track(rawUrl, segment) {
+        const url = rawUrl.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
+            const value = parseInt(hex, 16);
+            return value <= 0x10ffff ? String.fromCodePoint(value) : match;
+        });
+        let audio = this.tracks.get(url);
+        this.tracks.delete(url);
+        if (!audio || audio.error) {
+            audio = new Audio();
+            audio.preload = segment ? 'metadata' : 'auto';
+            audio.src = url;
         }
-    };
+        this.tracks.set(url, audio);
+        if (this.tracks.size > 3) {
+            for (const [key, old] of this.tracks) {
+                if (old === this.active?.audio) continue;
+                this.tracks.delete(key);
+                old.removeAttribute('src');
+                old.load();
+                break;
+            }
+        }
+        return audio;
+    }
 
-    // 直接URLで試す
-    if (await startPlay(url)) return;
+    stop() {
+        if (!this.active) return;
+        const { audio, button } = this.active;
+        this.active = null;
+        cancelAnimationFrame(this.frame);
+        audio.onended = audio.onerror = audio.ontimeupdate = null;
+        audio.pause();
+        button.classList.remove('playing');
+        button.textContent = '▶';
+        button.setAttribute('aria-label', '音声を再生');
+        button.title = '音声を再生';
+    }
 
-    // CORSプロキシを試す
-    console.log('Trying CORS proxy...');
-    if (await startPlay('https://corsproxy.io/?' + encodeURIComponent(url))) return;
-
-    // 別のプロキシを試す
-    console.log('Trying alternative proxy...');
-    if (await startPlay('https://api.allorigins.win/raw?url=' + encodeURIComponent(url))) return;
-
-    // 全て失敗
-    console.log('All attempts failed');
-    btn.classList.remove('playing');
-    btn.textContent = '❌';
+    async play(url, start, end, button) {
+        const same = this.active?.button === button;
+        this.stop();
+        if (same) return;
+        const audio = this.track(url, Boolean(start || end));
+        const current = this.active = { audio, button };
+        button.classList.add('playing');
+        button.textContent = '⏳';
+        button.title = '読み込み中（クリックで中止）';
+        button.setAttribute('aria-label', button.title);
+        const failed = () => {
+            if (this.active !== current) return;
+            this.stop();
+            button.textContent = '↻';
+            button.title = '音声を取得できませんでした。クリックで再試行';
+            button.setAttribute('aria-label', button.title);
+        };
+        audio.onerror = failed;
+        audio.onended = () => this.stop();
+        const checkEnd = () => {
+            if (this.active === current && audio.currentTime >= end) this.stop();
+        };
+        try {
+            audio.currentTime = start;
+            await audio.play();
+            if (this.active !== current) return;
+            button.textContent = '⏹';
+            button.title = '音声を停止';
+            button.setAttribute('aria-label', button.title);
+            if (end > start) {
+                audio.ontimeupdate = checkEnd;
+                const tick = () => {
+                    checkEnd();
+                    if (this.active === current) this.frame = requestAnimationFrame(tick);
+                };
+                tick();
+            }
+        } catch { failed(); }
+    }
 }
 
 function getPosClass(pos) { const known = ['V','N','AUX','ADJ','ADV','PRN','CONJ','CP','ISP','SFP','INTJ','VAFX','NAFX','FN','PN','NUM','CLF','CJP','LP']; return known.includes(pos) ? 'pos-'+pos : 'pos-default'; }
@@ -1632,7 +1650,7 @@ function highlightText(text, query) {
 
 function renderExample(ex) {
     const url = escapeHtml(ex.audio_file).replace(/"/g, '&quot;');
-    const button = ex.audio_file ? `<button class="play-btn" data-url="${url}" onclick="playAudio(this.dataset.url, ${Number(ex.start_time) || 0}, ${Number(ex.end_time) || 0}, this)">▶</button>` : '';
+    const button = ex.audio_file ? `<button class="play-btn" aria-label="音声を再生" title="音声を再生" data-url="${url}" data-segment="${Boolean(Number(ex.start_time) || Number(ex.end_time))}" onclick="audioPlayer.play(this.dataset.url, ${Number(ex.start_time) || 0}, ${Number(ex.end_time) || 0}, this)">▶</button>` : '';
     return renderExampleCard(ex, button);
 }
 
@@ -1652,7 +1670,9 @@ function renderAllomorph(allo, headwords) {
 function showExampleForm(select, entry) {
     const section = select.closest('.examples-section');
     const examples = select.selectedIndex === 0 ? entry.examples : entry.examples.filter(ex => exampleForm(ex) === select.value);
+    if (section.contains(audioPlayer.active?.button || null)) audioPlayer.stop();
     section.querySelector('.example-list').innerHTML = examples.map(renderExample).join('');
+    audioPlayer.warmFirst(section);
 }
 
 function renderEntry(item, index, headwords, q = '', matchesQuery = () => false) {
@@ -1875,7 +1895,7 @@ function updateTxtLayerConfigList() {
     draw();
 }
 
-async function fetchZenodoFiles(recordUrl, fileName) {
+async function fetchZenodoFiles(recordUrl) {
     // ZenodoのレコードURLからレコードIDを抽出
     // 例: https://zenodo.org/records/16675643 → 16675643
     const match = recordUrl.match(/zenodo\.org\/records\/(\d+)/);
@@ -1941,8 +1961,8 @@ async function fetchZenodoFiles(recordUrl, fileName) {
     // text_やfullなどの全体音声ファイルは除外
     const individualFiles = audioFiles.filter(f => {
         const filename = f.key;
-        // 数字3桁_で始まるファイルは個別音声
-        if (/^\d{3}_/.test(filename)) {
+        // 文番号と区切り記号で始まるファイルは個別音声
+        if (/^\d+[_.-]/.test(filename)) {
             return true;
         }
         // text_で始まる、または "full" を含むファイルは除外
@@ -1956,13 +1976,50 @@ async function fetchZenodoFiles(recordUrl, fileName) {
         return true;
     });
     
-    // ファイル名でソート（001_, 002_などの番号順）
+    if (!individualFiles.length) throw new Error('文ごとの音声ファイルが見つかりません');
     individualFiles.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
-    
-    // ダウンロードURLを生成
-    const urls = individualFiles.map(f => f.links.self + '?download=1');
-    
-    return urls;
+    return individualFiles.map(f => {
+        const url = new URL(f.links.content || f.links.self);
+        url.searchParams.set('download', '1');
+        return { url: url.href, filename: f.key };
+    });
+}
+
+function indexSentenceAudio(text, filenames = []) {
+    const entries = [];
+    text.split(/\r?\n/).forEach((raw, index) => {
+        const value = raw.trim();
+        if (!/^https?:\/\//i.test(value)) return;
+        try {
+            const url = new URL(value);
+            const path = url.pathname.replace(/\/content\/?$/, '');
+            const filename = filenames[index] || decodeURIComponent(path.split('/').pop());
+            const match = /^(\d+)[_.-]/.exec(filename.split('/').pop());
+            entries.push({ url: value, line: index + 1, number: match ? Number(match[1]) : null });
+        } catch { /* 入力途中のURLは読み飛ばす。 */ }
+    });
+    const numbered = entries.some(e => e.number !== null);
+    const bySentence = new Map();
+    const duplicates = new Set();
+    let unnumbered = 0;
+    for (const entry of entries) {
+        const id = numbered ? entry.number : entry.line;
+        if (id === null) { unnumbered++; continue; }
+        if (bySentence.has(id) && bySentence.get(id) !== entry.url) duplicates.add(id);
+        bySentence.set(id, entry.url);
+    }
+    for (const id of duplicates) bySentence.delete(id);
+    return { text, bySentence, numbered, unnumbered, duplicates, count: entries.length };
+}
+
+function audioSummary(file) {
+    const list = file.audioList;
+    if (!list?.count) return 'ZenodoレコードURLを入力するか、音声URLリストを貼り付けてください';
+    const matched = file.blocks.filter(b => list.bySentence.has(b.id)).length;
+    let summary = `${list.numbered ? 'ファイル名の番号' : 'URLの行番号'}で照合：${file.count}文中${matched}文に音声`;
+    if (list.unnumbered) summary += `（番号なしの${list.unnumbered}件は未使用）`;
+    if (list.duplicates.size) summary += `（複数のURLがある文番号 ${[...list.duplicates].join('、')} は未割り当て）`;
+    return summary;
 }
 
 function updateAudioUrlList() {
@@ -1976,94 +2033,78 @@ function updateAudioUrlList() {
     
     document.getElementById('audioSection').style.display = 'block';
     
-    container.innerHTML = txtFiles.map(f => {
-        const urls = audioUrls[f.name] || [];
-        const urlText = urls.join('\n');
-        const urlCount = urls.length;
-        
-        return `
-            <div class="audio-url-item" data-file="${f.name}">
-                <label><strong>${f.name}</strong> (${f.count}文)</label>
-                <div class="zenodo-input-row">
-                    <input type="text" 
-                           class="zenodo-input" 
-                           data-file="${f.name}"
-                           placeholder="ZenodoレコードURL（例: https://zenodo.org/records/16675643）">
-                    <button class="zenodo-btn" data-file="${f.name}">📥 取得</button>
-                </div>
-                <div class="zenodo-status" data-file="${f.name}"></div>
-                <textarea 
-                    class="audio-url-textarea" 
-                    data-file="${f.name}"
-                    placeholder="または直接URLリストを貼り付け..."
-                >${urlText}</textarea>
-                <div class="url-count ${urlCount > 0 ? 'has-urls' : ''}" data-file="${f.name}">
-                    ${urlCount > 0 ? `✅ ${urlCount}件のURL` : '📋 ZenodoレコードURLを入力するか、URLリストを貼り付けてください'}
-                </div>
+    container.innerHTML = txtFiles.map(f => `
+        <div class="audio-url-item">
+            <label><strong>${escapeHtml(f.name)}</strong> (${f.count}文)</label>
+            <div class="zenodo-input-row">
+                <input type="text" class="zenodo-input" placeholder="ZenodoレコードURL（例: https://zenodo.org/records/16675643）">
+                <button class="zenodo-btn">📥 取得</button>
             </div>
-        `;
-    }).join('');
-    
-    // イベントリスナー: テキストエリアの変更を監視
-    container.querySelectorAll('.audio-url-textarea').forEach(textarea => {
-        textarea.oninput = (e) => {
-            const fileName = e.target.dataset.file;
-            const text = e.target.value;
-            const urls = text.trim().split('\n').map(u => u.trim()).filter(u => u && u.startsWith('http'));
-            
-            audioUrls[fileName] = urls;
-            renderEntryPreview();
-            
-            const countEl = container.querySelector(`.url-count[data-file="${fileName}"]`);
-            if (countEl) {
-                countEl.textContent = urls.length > 0 ? `✅ ${urls.length}件のURL` : '📋 ZenodoレコードURLを入力するか、URLリストを貼り付けてください';
-                countEl.className = 'url-count' + (urls.length > 0 ? ' has-urls' : '');
-            }
+            <div class="zenodo-status"></div>
+            <textarea class="audio-url-textarea" placeholder="または直接URLリストを貼り付け..."></textarea>
+            <div class="url-count"></div>
+        </div>`).join('');
+
+    Array.from(container.children).forEach((panel, index) => {
+        const file = txtFiles[index];
+        const input = panel.querySelector('.zenodo-input');
+        const button = panel.querySelector('.zenodo-btn');
+        const textarea = panel.querySelector('textarea');
+        const count = panel.querySelector('.url-count');
+        const status = panel.querySelector('.zenodo-status');
+        textarea.value = file.audioList?.text || '';
+        input.value = file.recordUrl || '';
+        function resetRequest() {
+            file.audioRequest = null;
+            file.audioError = '';
+            button.disabled = false;
+            button.textContent = '📥 取得';
+            status.textContent = '';
+        }
+        button.disabled = Boolean(file.audioRequest);
+        button.textContent = button.disabled ? '⏳ 取得中...' : '📥 取得';
+        status.className = 'zenodo-status error';
+        status.textContent = file.audioError || '';
+        input.oninput = () => {
+            file.recordUrl = input.value;
+            resetRequest();
         };
-    });
-    
-    // イベントリスナー: Zenodo取得ボタン
-    container.querySelectorAll('.zenodo-btn').forEach(btn => {
-        btn.onclick = async (e) => {
-            const fileName = e.target.dataset.file;
-            const input = container.querySelector(`.zenodo-input[data-file="${fileName}"]`);
-            const textarea = container.querySelector(`.audio-url-textarea[data-file="${fileName}"]`);
-            const status = container.querySelector(`.zenodo-status[data-file="${fileName}"]`);
-            const countEl = container.querySelector(`.url-count[data-file="${fileName}"]`);
-            
-            const recordUrl = input.value.trim();
-            if (!recordUrl) {
-                status.textContent = '❌ ZenodoレコードURLを入力してください';
-                status.className = 'zenodo-status error';
-                return;
-            }
-            
-            // ボタンを無効化
-            btn.disabled = true;
-            btn.textContent = '⏳ 取得中...';
-            status.textContent = 'Zenodo APIに接続中...';
-            status.className = 'zenodo-status';
-            
+        function showCount() {
+            count.textContent = audioSummary(file);
+            count.classList.toggle('has-urls', Boolean(file.audioList?.count));
+        }
+        showCount();
+        textarea.oninput = () => {
+            resetRequest();
+            file.audioList = indexSentenceAudio(textarea.value);
+            showCount();
+            updateExampleControls();
+        };
+        button.onclick = async () => {
+            if (!input.value.trim()) { input.focus(); return; }
+            const request = Symbol();
+            file.audioRequest = request;
+            file.audioError = '';
+            button.disabled = true;
+            button.textContent = '⏳ 取得中...';
+            status.textContent = '';
             try {
-                const urls = await fetchZenodoFiles(recordUrl, fileName);
-                
-                // テキストエリアに設定
-                textarea.value = urls.join('\n');
-                audioUrls[fileName] = urls;
-                renderEntryPreview();
-                
-                status.textContent = `✅ ${urls.length}件の音声ファイルを取得しました`;
-                status.className = 'zenodo-status success';
-                
-                countEl.textContent = `✅ ${urls.length}件のURL`;
-                countEl.className = 'url-count has-urls';
-                
-            } catch (err) {
-                status.textContent = '❌ ' + err.message;
-                status.className = 'zenodo-status error';
+                const tracks = await fetchZenodoFiles(input.value.trim());
+                if (file.audioRequest !== request || !loadedFiles.includes(file)) return;
+                textarea.value = tracks.map(track => track.url).join('\n');
+                file.audioList = indexSentenceAudio(textarea.value, tracks.map(track => track.filename));
+                showCount();
+                updateExampleControls();
+            } catch (error) {
+                if (file.audioRequest !== request) return;
+                file.audioError = status.textContent = '❌ ' + error.message;
             } finally {
-                btn.disabled = false;
-                btn.textContent = '📥 取得';
+                if (file.audioRequest === request) {
+                    file.audioRequest = null;
+                    button.disabled = false;
+                    button.textContent = '📥 取得';
+                    if (!panel.isConnected && loadedFiles.includes(file)) updateAudioUrlList();
+                }
             }
         };
     });
@@ -2319,8 +2360,6 @@ function removeFile(index) {
     if (file.type === 'csv') {
         // CSVファイルの場合、該当するエントリを削除
         csvDictionaryData = csvDictionaryData.filter(item => item._source_file !== file.name);
-    } else if (file.type === 'txt') {
-        delete audioUrls[file.name];
     }
 
     loadedFiles.splice(index, 1);
@@ -2334,7 +2373,7 @@ function removeFile(index) {
 
 let previewEntry;
 let previewHeadwords = new Set();
-let currentlyPlaying = null;
+const audioPlayer = new DictionaryAudioPlayer();
 
 function updatePreviewChoices() {
     const select = document.getElementById('previewHeadword');
@@ -2378,10 +2417,7 @@ function renderEntryPreview() {
     origin.replaceChildren();
     origin.hidden = !activeTxt || document.getElementById('txtFilePicker').hidden;
     if (!origin.hidden) origin.textContent = `確認中：${activeTxt.name}`;
-    if (currentlyPlaying) {
-        document.getElementById('mainAudio').pause();
-        currentlyPlaying = null;
-    }
+    audioPlayer.stop();
     if (!entry || (document.getElementById('exampleLimit').value === 'custom' && !document.getElementById('exampleCount').validity.valid)) {
         previewEntry = null;
         card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : activeTxt ? 'このTXTの設定で表示できる見出し語がありません。' : '';
@@ -2390,6 +2426,7 @@ function renderEntryPreview() {
     }
     [previewEntry] = prepareOutputEntries([entry]);
     card.innerHTML = renderEntry(previewEntry, index, previewHeadwords);
+    audioPlayer.warmFirst(card);
     card.scrollTop = 0;
     markPreviewSources();
     updateManualPreview();
@@ -2513,14 +2550,12 @@ function prepareOutputEntries(entries) {
     const perForm = document.getElementById('exampleUnit').value === 'form';
     const urlsByItem = new Map();
     const urlsByText = new Map();
-    const positions = new Map();
-    for (const item of corpusData) {
-        const source = item._source_file;
-        const position = positions.get(source) || 0;
-        positions.set(source, position + 1);
-        const url = audioUrls[source]?.[item._sentence_id !== undefined ? item._sentence_id - 1 : position];
-        if (url) urlsByItem.set(item, url);
-        if (!urlsByText.has(item.text)) urlsByText.set(item.text, url);
+    for (const file of loadedFiles) {
+        for (const item of file.items || []) {
+            const url = file.audioList?.bySentence.get(item._sentence_id);
+            if (url) urlsByItem.set(item, url);
+            if (!urlsByText.has(item.text)) urlsByText.set(item.text, url);
+        }
     }
 
     return entries.map(entry => {
@@ -2734,7 +2769,6 @@ function generateDictionaryHTML(langName, title, subtitle, dictionary, headerIma
         <div class="stats" id="stats"></div>
         <div class="dictionary-list" id="dictionaryList"></div>
         <footer>${escapeHtml(title)} | 総見出し語数: <span id="totalCount">0</span>語 | 🔊 例文をクリックで音声再生 <button class="csv-btn" onclick="downloadCSV()">📥 CSVダウンロード</button></footer>
-        <audio id="mainAudio" style="display:none;"></audio>
     </div>
 <script>
 const dictionaryData = ${dictJSON};
@@ -2744,13 +2778,8 @@ const entryIndices = new Map(dictionaryData.map((entry, index) => [entry, index]
 let currentFilter = null, currentLetter = null, currentNavType = null, searchQuery = '';
 let searchMode = 'prefix';
 let searchTargets = { morph: true, gloss: true, pos: true, trans: true, allo: true };
-let currentlyPlaying = null;
-
-// 音声を再生
-${playAudio.toString()}
-
-// ページ読み込み後にプリロード開始
-// 音声プリロードは削除（シンプルなアプローチに変更）
+${DictionaryAudioPlayer.toString()}
+const audioPlayer = new DictionaryAudioPlayer();
 
 const glossReading = {'上がる':'あがる','間':'あいだ','家':'いえ','行く':'いく','海':'うみ','お母さん':'おかあさん','落ちる':'おちる','沖縄':'おきなわ','顔':'かお','帰る':'かえる','買う':'かう','神':'かみ','髪':'かみ','来る':'くる','魚':'さかな','死ぬ':'しぬ','手':'て','時':'とき','友達':'ともだち','人':'ひと','船':'ふね','昔':'むかし','水':'みず','物':'もの','焼く':'やく','豆腐':'とうふ','食べる':'たべる','大きい':'おおきい','貧しい':'まずしい','豊かな':'ゆたかな'};
 const gojuonRows = [{label:'あ',chars:'あいうえおアイウエオ'},{label:'か',chars:'かきくけこがぎぐげごカキクケコガギグゲゴ'},{label:'さ',chars:'さしすせそざじずぜぞサシスセソザジズゼゾ'},{label:'た',chars:'たちつてとだぢづでどタチツテトダヂヅデド'},{label:'な',chars:'なにぬねのナニヌネノ'},{label:'は',chars:'はひふへほばびぶべぼぱぴぷぺぽハヒフヘホバビブベボパピプペポ'},{label:'ま',chars:'まみむめもマミムメモ'},{label:'や',chars:'やゆよヤユヨ'},{label:'ら',chars:'らりるれろラリルレロ'},{label:'わ',chars:'わをんワヲン'},{label:'他',chars:''}];
@@ -2920,9 +2949,11 @@ function filterData() {
 }
 
 function render() {
+    audioPlayer.stop();
     const list = document.getElementById('dictionaryList'), stats = document.getElementById('stats');
     const filtered = filterData();
     list.innerHTML = filtered.length === 0 ? '<div class="no-results">該当する語が見つかりません</div>' : filtered.map(item => renderEntry(item, entryIndices.get(item), headwordSet, searchQuery, form => searchTargets.allo && matchMorphSearch(form, searchQuery, 'exact'))).join('');
+    audioPlayer.warmFirst(list);
     const exCount = filtered.reduce((s, i) => s + (i.examples?.length || 0), 0), transCount = filtered.reduce((s, i) => s + (i.examples?.filter(e => e.trans).length || 0), 0), audioCount = filtered.reduce((s, i) => s + (i.examples?.filter(e => e.audio_file).length || 0), 0);
     stats.textContent = \`表示: \${filtered.length}語（用例: \${exCount}件、和訳: \${transCount}件、音声: \${audioCount}件）\`;
 }
