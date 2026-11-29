@@ -283,19 +283,16 @@
             font-size: 13px;
         }
         
-        .btn-reload {
-            padding: 10px 20px;
-            background: #17a2b8;
-            color: white;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 14px;
-        }
-        .btn-reload:hover {
-            background: #138496;
-        }
-        
+        .txt-mapping { padding: 14px; margin: 12px 0; border: 1px solid #ced4da; border-radius: 8px; min-width: 0; }
+        .txt-mapping legend { padding: 0 5px; font-weight: bold; }
+        .txt-mapping label { display: grid; grid-template-columns: minmax(9em, 1fr) minmax(0, 3fr); align-items: center; gap: 8px; margin-bottom: 8px; }
+        .txt-mapping select { width: 100%; padding: 6px; }
+        .txt-preview { padding-top: 8px; overflow-x: auto; }
+        .txt-preview table { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+        .txt-preview th, .txt-preview td { border: 1px solid #ddd; padding: 3px 7px; white-space: nowrap; }
+        .txt-preview p { font-size: 13px; margin-top: 6px; }
+        @media (max-width: 550px) { .txt-mapping label { grid-template-columns: 1fr; gap: 2px; } }
+
         .audio-url-item {
             margin-bottom: 15px;
             padding: 15px;
@@ -515,10 +512,9 @@
         
         <!-- Step 1.5: 層設定（TXT用） -->
         <div class="section" id="txtLayerSection" style="display:none;">
-            <h2><span class="step">1.5</span> 層構成を設定</h2>
-            <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">各行がどの層に対応するか設定してください</p>
+            <h2><span class="step">1.5</span> TXTの行を辞書の各層に割り当てる</h2>
+            <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">文番号の次を1行目として、辞書の各層に使う行を選んでください。同じ行を複数の層に使えます。選択はすぐに反映されます。</p>
             <div id="txtLayerConfigList"></div>
-            <button class="btn-reload" id="btnReloadTxt">🔄 層設定を反映して再読み込み</button>
         </div>
         
         <!-- Step 2: 音声URLリスト（オプション） -->
@@ -914,107 +910,50 @@ class DictionaryBuilder {
 // Glossed Text Parser (テキストファイル形式)
 // ============================================================================
 
-// TXTファイルの行数を検出
-function detectTxtLineCount(content) {
-    const lines = content.split(/\r?\n/);
-    let currentLines = [];
-    
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        // (数字) または (数字) [話者ID] の形式を検出
-        const idMatch = line.match(/^\((\d+)\)(?:\s*\[([^\]]+)\])?$/);
-        if (idMatch) {
-            if (currentLines.length > 0) {
-                return currentLines.length;
-            }
-            currentLines = [];
-        } else if (line) {
-            currentLines.push(line);
+function readTxtBlocks(content) {
+    const blocks = [];
+    let block;
+    for (const raw of content.split(/\r?\n/)) {
+        const line = raw.trim();
+        const header = line.match(/^\((\d+)\)(?:\s*\[([^\]]+)\])?$/);
+        if (header) {
+            block = { id: Number(header[1]), speaker: header[2] || null, lines: [] };
+            blocks.push(block);
+        } else if (block && line) {
+            block.lines.push(line);
         }
     }
-    return currentLines.length || 3;
+    return blocks.filter(b => b.lines.length >= 2);
 }
 
-// デフォルトの層設定を返す
-function getDefaultLayerConfig(lineCount) {
-    const layerOptions = ['text0', 'text', 'gloss', 'pos', 'trans'];
-    let layers;
-    
-    switch (lineCount) {
-        case 2:
-            layers = ['text', 'gloss'];
-            break;
-        case 3:
-            layers = ['text', 'gloss', 'trans'];
-            break;
-        case 4:
-            layers = ['text', 'gloss', 'pos', 'trans'];
-            break;
-        case 5:
-            layers = ['text0', 'text', 'gloss', 'pos', 'trans'];
-            break;
-        default:
-            layers = ['text', 'gloss', 'trans'];
+function defaultTxtMapping(blocks, lineCount) {
+    const mapping = { text0: null, text: 0, gloss: 1, pos: null, trans: null };
+    if (lineCount === 5) {
+        // 1行目が境界付きで、2行目がその形態素を空白で並べた形式を識別する。
+        const full = blocks.filter(b => b.lines.length === 5);
+        const segmentedFirst = full.filter(({ lines: [first, second, gloss] }) => {
+            const words = first.split(/\s+/);
+            const parts = words.map(splitMorphemesNoBoundary);
+            const glossWords = gloss.split(/\s+/);
+            return parts.some(word => word.length > 1)
+                && parts.flat().join(' ') === second.split(/\s+/).join(' ')
+                && words.length === glossWords.length
+                && parts.every((word, i) => word.length === splitMorphemesNoBoundary(glossWords[i]).length);
+        }).length;
+        return { text0: 0, text: segmentedFirst > full.length / 2 ? 0 : 1, gloss: 2, pos: 3, trans: 4 };
     }
-    
-    return { layers, lineCount };
+    if (lineCount === 4) mapping.pos = 2;
+    if (lineCount >= 3) mapping.trans = lineCount === 4 ? 3 : 2;
+    return mapping;
 }
 
-function parseGlossedText(content, layerConfig) {
-    const lines = content.split(/\r?\n/);
-    const result = [];
-    
-    let currentId = null;
-    let currentSpeaker = null;
-    let currentLines = [];
-    
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        
-        // 文番号の検出: (1), (2), または (1) [話者ID] など
-        const idMatch = line.match(/^\((\d+)\)(?:\s*\[([^\]]+)\])?$/);
-        if (idMatch) {
-            // 前の文を処理
-            if (currentId !== null && currentLines.length > 0) {
-                const parsed = parseGlossedBlock(currentId, currentLines, layerConfig, currentSpeaker);
-                if (parsed) result.push(parsed);
-            }
-            currentId = parseInt(idMatch[1]);
-            currentSpeaker = idMatch[2] || null;  // 話者ID（存在すれば）
-            currentLines = [];
-        } else if (line && currentId !== null) {
-            currentLines.push(line);
-        }
-    }
-    
-    // 最後の文を処理
-    if (currentId !== null && currentLines.length > 0) {
-        const parsed = parseGlossedBlock(currentId, currentLines, layerConfig, currentSpeaker);
-        if (parsed) result.push(parsed);
-    }
-    
-    return result;
-}
+function parseGlossedBlock({ id, lines, speaker }, mapping) {
+    const text0Line = lines[mapping.text0] || '';
+    const textLine = lines[mapping.text] || '';
+    const glossLine = lines[mapping.gloss] || '';
+    const posLine = lines[mapping.pos] || '';
+    const transLine = lines[mapping.trans] || '';
 
-function parseGlossedBlock(id, lines, layerConfig, speaker) {
-    // layerConfig.layers = ['text0', 'text', 'gloss', 'pos', 'trans'] など
-    const layers = layerConfig?.layers || ['text', 'gloss', 'trans'];
-    
-    if (lines.length < 2) return null;
-    
-    // 各層のデータを取得
-    const layerData = {};
-    for (let i = 0; i < layers.length && i < lines.length; i++) {
-        layerData[layers[i]] = lines[i];
-    }
-    
-    // text0がある場合はそれを原文として使用、なければtextを使用
-    const text0Line = layerData.text0 || '';
-    const textLine = layerData.text || '';
-    const glossLine = layerData.gloss || '';
-    const posLine = layerData.pos || '';
-    const transLine = layerData.trans || '';
-    
     // 表示用テキストはtext0があればそれを、なければtextを使用
     const displayText = text0Line || textLine;
     
@@ -1028,6 +967,8 @@ function parseGlossedBlock(id, lines, layerConfig, speaker) {
     const allGlosses = [];
     const allPos = [];
     
+    let mismatch = textWords.length !== glossWords.length || (mapping.pos !== null && textWords.length !== posWords.length);
+
     // text層の単語数を基準に処理
     for (let i = 0; i < textWords.length; i++) {
         const textWord = textWords[i] || '';
@@ -1043,6 +984,7 @@ function parseGlossedBlock(id, lines, layerConfig, speaker) {
         const posParts = posWord ? splitMorphemesNoBoundary(posWord) : [];
         
         // text層の形態素数とgloss層の形態素数の大きい方を基準にする
+        if (morphParts.length !== glossParts.length || (mapping.pos !== null && morphParts.length !== posParts.length)) mismatch = true;
         const maxParts = Math.max(morphParts.length, glossParts.length, posParts.length);
         
         for (let j = 0; j < maxParts; j++) {
@@ -1079,6 +1021,7 @@ function parseGlossedBlock(id, lines, layerConfig, speaker) {
         morphs: allMorphs,
         gloss: allGlosses,
         trans: transLine,
+        _alignmentMismatch: mismatch,
         _sentence_id: id,
         _speaker: speaker || null  // 話者ID
     };
@@ -1355,9 +1298,7 @@ function parseCSVLine(line) {
 let corpusData = [];
 let loadedFiles = [];
 let dictionaryData = [];
-let rawTXTData = [];
 let audioUrls = {};
-let txtLayerConfigs = {};
 let csvDictionaryData = [];
 let headerImageData = '';   // Base64圧縮済み画像
 let mapEmbedUrl = '';       // Google Maps 埋め込みURL
@@ -1445,103 +1386,68 @@ function initAppearanceHandlers() {
     }
 }
 
-function updateTxtLayerConfigList() {
-    const container = document.getElementById('txtLayerConfigList');
-    const txtFiles = rawTXTData;
-    
-    if (txtFiles.length === 0) {
-        document.getElementById('txtLayerSection').style.display = 'none';
-        return;
-    }
-    
-    document.getElementById('txtLayerSection').style.display = 'block';
-    
-    const layerOptions = ['text0', 'text', 'gloss', 'pos', 'trans'];
-    
-    container.innerHTML = txtFiles.map(({filename, content}) => {
-        const config = txtLayerConfigs[filename] || getDefaultLayerConfig(detectTxtLineCount(content));
-        txtLayerConfigs[filename] = config;
-        
-        // サンプル行を取得（最初の文の各行）
-        const sampleLines = getSampleLines(content, config.lineCount);
-        
-        // 各行の設定UI
-        const rowsHtml = [];
-        for (let i = 0; i < config.lineCount; i++) {
-            const currentLayer = config.layers[i] || 'text';
-            const sampleText = sampleLines[i] || '';
-            const truncatedSample = sampleText.length > 50 ? sampleText.substring(0, 50) + '...' : sampleText;
-            
-            const optionsHtml = layerOptions.map(opt => 
-                `<option value="${opt}"${opt === currentLayer ? ' selected' : ''}>${opt}</option>`
-            ).join('');
-            
-            rowsHtml.push(`
-                <div class="txt-layer-row">
-                    <span class="txt-layer-num">${i + 1}行目:</span>
-                    <select class="txt-layer-select" data-file="${filename}" data-row="${i}">
-                        ${optionsHtml}
-                    </select>
-                    <span class="txt-layer-sample">${escapeHtml(truncatedSample)}</span>
-                </div>
-            `);
-        }
-        
-        return `
-            <div class="txt-layer-config-item">
-                <div class="txt-layer-header">
-                    <strong>${filename}</strong>
-                    <span class="tier-config-count" id="txt-count-${filename.replace(/[^a-zA-Z0-9]/g, '_')}">0文</span>
-                </div>
-                <div class="txt-layer-rows">${rowsHtml.join('')}</div>
-            </div>
-        `;
-    }).join('');
-    
-    // スタイル追加
-    if (!document.getElementById('txtLayerStyles')) {
-        const style = document.createElement('style');
-        style.id = 'txtLayerStyles';
-        style.textContent = `
-            .txt-layer-config-item { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 10px; }
-            .txt-layer-header { display: flex; justify-content: space-between; margin-bottom: 10px; }
-            .txt-layer-rows { display: flex; flex-direction: column; gap: 8px; }
-            .txt-layer-row { display: flex; align-items: center; gap: 10px; }
-            .txt-layer-num { font-weight: bold; color: #3949ab; min-width: 60px; }
-            .txt-layer-select { padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
-            .txt-layer-sample { font-size: 12px; color: #666; font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 400px; }
-        `;
-        document.head.appendChild(style);
-    }
-    
-    // イベントリスナー追加
-    container.querySelectorAll('.txt-layer-select').forEach(select => {
-        select.onchange = (e) => {
-            const file = e.target.dataset.file;
-            const row = parseInt(e.target.dataset.row);
-            if (!txtLayerConfigs[file]) txtLayerConfigs[file] = getDefaultLayerConfig(4);
-            txtLayerConfigs[file].layers[row] = e.target.value;
-        };
-    });
+function readMappedItems(file) {
+    return file.blocks.map(block => ({
+        ...parseGlossedBlock(block, file.mapping),
+        _source_file: file.name,
+        _base_name: file.baseName
+    }));
 }
 
-function getSampleLines(content, lineCount) {
-    const lines = content.split(/\r?\n/);
-    const result = [];
-    let inBlock = false;
-    
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        const idMatch = line.match(/^\((\d+)\)$/);
-        if (idMatch) {
-            if (result.length > 0) break; // 最初のブロックのみ
-            inBlock = true;
-        } else if (line && inBlock) {
-            result.push(line);
-            if (result.length >= lineCount) break;
-        }
+function renderTxtPreview(file) {
+    const item = file.items[file.sampleIndex];
+    const fields = [['形態素', item.morphs], ['グロス', item.gloss]];
+    if (file.mapping.pos !== null) fields.push(['品詞', item.pos || []]);
+    const rows = fields.map(([label, values]) =>
+        `<tr><th scope="row">${label}</th>${item.morphs.map((_, i) => `<td>${escapeHtml(values[i] || '—')}</td>`).join('')}</tr>`
+    ).join('');
+    const unmatched = file.items.filter(i => i._alignmentMismatch).map(i => `(${i._sentence_id})`);
+    const notice = unmatched.length ? `<p>形態素・グロス・品詞のうち、取り込む層の区切りがそろわない文（${unmatched.length}件）：${unmatched.join('、')}</p>` : '';
+    return `<strong>取り込み例（文 ${item._sentence_id}）</strong><p>${escapeHtml(item.text)}</p><table><tbody>${rows}</tbody></table>${item.trans ? `<p>${escapeHtml(item.trans)}</p>` : ''}${notice}`;
+}
+
+function updateTxtLayerConfigList() {
+    const container = document.getElementById('txtLayerConfigList');
+    const files = loadedFiles.filter(file => file.type === 'txt');
+    document.getElementById('txtLayerSection').style.display = files.length ? 'block' : 'none';
+    container.replaceChildren();
+    const fields = [
+        ['text0', '表示用原文', '形態素の行を使う'],
+        ['text', '形態素（解析用）'],
+        ['gloss', 'グロス'],
+        ['pos', '品詞', '取り込まない'],
+        ['trans', '自由訳', '取り込まない']
+    ];
+    for (const file of files) {
+        const panel = document.createElement('fieldset');
+        panel.className = 'txt-mapping';
+        const legend = document.createElement('legend');
+        legend.textContent = file.name;
+        panel.append(legend);
+        const preview = document.createElement('div');
+        preview.className = 'txt-preview';
+        preview.setAttribute('aria-live', 'polite');
+        fields.forEach(([key, title, optional]) => {
+            const label = document.createElement('label');
+            label.textContent = title;
+            const select = document.createElement('select');
+            select.dataset.layer = key;
+            if (optional) select.add(new Option(optional, ''));
+            file.blocks[file.sampleIndex].lines.forEach((line, i) => select.add(new Option(`${i + 1}行目　${line}`, i)));
+            select.value = file.mapping[key] ?? '';
+            select.onchange = () => {
+                file.mapping[key] = select.value === '' ? null : Number(select.value);
+                file.items = readMappedItems(file);
+                preview.innerHTML = renderTxtPreview(file);
+                rebuildDictionary();
+            };
+            label.append(select);
+            panel.append(label);
+        });
+        preview.innerHTML = renderTxtPreview(file);
+        panel.append(preview);
+        container.append(panel);
     }
-    return result;
 }
 
 async function fetchZenodoFiles(recordUrl, fileName) {
@@ -1773,32 +1679,13 @@ function handleFile(file, content) {
     } else if (filename.toLowerCase().endsWith('.txt')) {
         // テキストファイル（グロス付きテキスト形式）のパース
         try {
-            // 生データを保存
-            rawTXTData.push({ filename, content });
-            
-            // 行数を検出してデフォルトの層設定を作成
-            if (!txtLayerConfigs[filename]) {
-                const lineCount = detectTxtLineCount(content);
-                txtLayerConfigs[filename] = getDefaultLayerConfig(lineCount);
-                console.log(`Auto-detected layer config for ${filename}:`, txtLayerConfigs[filename]);
-            }
-            
-            // 層設定に基づいてパース
-            const layerConfig = txtLayerConfigs[filename];
-            const result = parseGlossedText(content, layerConfig);
-            
-            if (result.length > 0) {
-                const baseName = filename.replace(/\.txt$/i, '');
-                for (const item of result) {
-                    item._base_name = baseName;
-                    item._source_file = filename;
-                    corpusData.push(item);
-                }
-                loadedFiles.push({ name: filename, count: result.length, baseName, type: 'txt' });
-                console.log(`Loaded TXT: ${filename} (${result.length} sentences)`);
-                if (result.length > 0) {
-                    console.log('Sample:', result[0]);
-                }
+            const blocks = readTxtBlocks(content);
+            if (blocks.length) {
+                const sampleIndex = blocks.reduce((best, block, i) => block.lines.length > blocks[best].lines.length ? i : best, 0);
+                const source = { name: filename, count: blocks.length, baseName: filename.replace(/\.txt$/i, ''),
+                    type: 'txt', blocks, sampleIndex, mapping: defaultTxtMapping(blocks, blocks[sampleIndex].lines.length) };
+                source.items = readMappedItems(source);
+                loadedFiles.push(source);
             } else {
                 alert(`テキストファイルに文が見つかりません: ${filename}`);
             }
@@ -1814,7 +1701,7 @@ function handleFile(file, content) {
                 throw new Error('JSONのトップレベルは配列である必要があります');
             }
             const baseName = filename.replace(/\.json$/i, '');
-            let count = 0;
+            const items = [];
             for (const item of data) {
                 if (!item.morphs && !item.gloss) continue;
                 // corpusData形式に変換（JSON構造はほぼそのまま使える）
@@ -1831,12 +1718,10 @@ function handleFile(file, content) {
                     _base_name: baseName,
                     _source_file: filename,
                 };
-                corpusData.push(corpusItem);
-                count++;
+                items.push(corpusItem);
             }
-            if (count > 0) {
-                loadedFiles.push({ name: filename, count, baseName, type: 'json' });
-                console.log(`Loaded JSON: ${filename} (${count} sentences)`);
+            if (items.length > 0) {
+                loadedFiles.push({ name: filename, count: items.length, baseName, type: 'json', items });
             } else {
                 alert(`JSONに有効な文が見つかりません: ${filename}`);
             }
@@ -1849,48 +1734,6 @@ function handleFile(file, content) {
     }
     
     updateUI();
-}
-
-function reloadWithTxtLayerConfig() {
-    // TXTファイルのみを再パース
-    // CSVデータは保持
-    const csvLoadedFiles = loadedFiles.filter(f => f.type === 'csv');
-    
-    // データをリセット
-    corpusData = [];
-    loadedFiles = [...csvLoadedFiles];
-    
-    console.log('Reloading TXT with layer configs:', JSON.stringify(txtLayerConfigs));
-    
-    // 保存したTXTデータを再パース
-    for (const { filename, content } of rawTXTData) {
-        const layerConfig = txtLayerConfigs[filename] || getDefaultLayerConfig(detectTxtLineCount(content));
-        const result = parseGlossedText(content, layerConfig);
-        const baseName = filename.replace(/\.txt$/i, '');
-        
-        console.log(`Re-parsed ${filename}: ${result.length} sentences with config:`, layerConfig);
-        
-        for (const item of result) {
-            item._base_name = baseName;
-            item._source_file = filename;
-            corpusData.push(item);
-        }
-        
-        loadedFiles.push({ name: filename, count: result.length, baseName, type: 'txt' });
-    }
-    
-    updateUI();
-    
-    // カウント表示を更新
-    for (const f of loadedFiles) {
-        if (f.type === 'txt') {
-            const countEl = document.getElementById(`txt-count-${f.name.replace(/[^a-zA-Z0-9]/g, '_')}`);
-            if (countEl) {
-                countEl.textContent = `${f.count}文`;
-                countEl.className = f.count > 0 ? 'tier-config-count' : 'tier-config-count zero';
-            }
-        }
-    }
 }
 
 function updateUI() {
@@ -1910,7 +1753,11 @@ function updateUI() {
     // Update audio URL list
     updateAudioUrlList();
     
-    // Build dictionary
+    rebuildDictionary();
+}
+
+function rebuildDictionary() {
+    corpusData = loadedFiles.flatMap(file => file.items || []);
     const hasCorpus = corpusData.length > 0;
     const hasCSV = csvDictionaryData.length > 0;
     
@@ -2036,14 +1883,9 @@ function removeFile(index) {
         // CSVファイルの場合、該当するエントリを削除
         csvDictionaryData = csvDictionaryData.filter(item => item._source_file !== file.name);
     } else if (file.type === 'txt') {
-        corpusData = corpusData.filter(item => item._source_file !== file.name);
-        rawTXTData = rawTXTData.filter(item => item.filename !== file.name);
         delete audioUrls[file.name];
-        delete txtLayerConfigs[file.name];
-    } else if (file.type === 'json') {
-        corpusData = corpusData.filter(item => item._source_file !== file.name);
     }
-    
+
     loadedFiles.splice(index, 1);
     
     updateUI();
@@ -2890,7 +2732,6 @@ document.getElementById('btnGenerate').onclick = generateHTML;
 document.getElementById('exampleLimit').onchange = updateExampleControls;
 document.getElementById('exampleUnit').onchange = updateExampleRange;
 document.getElementById('exampleCount').oninput = updateExampleControls;
-document.getElementById('btnReloadTxt').onclick = reloadWithTxtLayerConfig;
 initAppearanceHandlers();
 </script>
 </body>
