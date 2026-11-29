@@ -296,6 +296,20 @@
         .txt-preview p { font-size: 13px; margin-top: 6px; }
         @media (max-width: 550px) { .txt-mapping label { grid-template-columns: 1fr; gap: 2px; } }
 
+        .source-rows > p { margin: 2px 0 7px; font-weight: 600; font-size: 13px; }
+        .source-row { display: grid; width: 100%; grid-template-columns: auto 1fr; align-items: baseline; gap: 1px 10px; margin: 3px 0; padding: 5px 7px; border: 1px solid transparent; background: white; text-align: left; color: inherit; font: inherit; }
+        .source-row:not(:disabled) { cursor: pointer; }
+        .source-row:not(:disabled):hover, .source-row[aria-pressed="true"] { border-color: var(--trace-color); border-radius: 5px; }
+        .row-number, #previewCard [data-row-label]::after { display: inline-block; padding: 1px 5px; border-radius: 3px; background: var(--trace-color); color: white; font: 600 11px/1.5 sans-serif; white-space: nowrap; }
+        .source-value { font-family: monospace; overflow-wrap: anywhere; }
+        .source-value mark { background: transparent; color: var(--trace-color); font-weight: bold; text-decoration: underline; text-underline-offset: 2px; }
+        .row-places { grid-column: 2; color: #536071; font-size: 12px; }
+        .source-settings { margin-top: 10px; }
+        .source-settings summary { cursor: pointer; font-size: 13px; font-weight: bold; }
+        .source-settings[open] summary { margin-bottom: 10px; }
+        #previewCard [data-row-label]::after { content: attr(data-row-label); margin-left: 5px; vertical-align: middle; }
+        #previewCard [data-source-caption]::before { content: attr(data-source-caption); display: block; color: #536071; font-size: 11px; margin-bottom: 5px; }
+        #previewCard .trace-active { outline: 2px solid var(--trace-color); outline-offset: 2px; }
         .mapping-workspace > .section { min-width: 0; }
         #previewCard { overflow-wrap: anywhere; }
         @media (min-width: 900px) {
@@ -578,8 +592,8 @@
         <div class="mapping-workspace">
             <!-- Step 1.5: 層設定（TXT用） -->
             <div class="section" id="txtLayerSection" hidden>
-                <h2><span class="step">1.5</span> TXTの行を辞書の各層に割り当てる</h2>
-                <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">文番号の次を1行目として、辞書の各層に使う行を選んでください。同じ行を複数の層に使えます。選択はすぐに反映されます。</p>
+                <h2><span class="step">1.5</span> TXTの行と辞書での表示場所</h2>
+                <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">TXTと辞書の同じ行番号を見比べてください。入力行を選ぶと、辞書の対応箇所が強調されます。</p>
                 <div id="txtLayerConfigList"></div>
             </div>
 
@@ -1664,18 +1678,19 @@ function renderAlignment(file) {
     return `<details><summary>文 ${item._sentence_id} の形態素・グロス・品詞の対応を確認</summary><table><tbody>${rows}</tbody></table></details>${notice}`;
 }
 
+const txtDestinations = [
+    ['text0', '用例の原文', '形態素の行を使う'],
+    ['text', '見出し語・用例の形態素'],
+    ['gloss', '見出しの意味・形態素の下のグロス'],
+    ['pos', '見出し語の横の品詞ラベル', '取り込まない'],
+    ['trans', '用例の下の自由訳', '取り込まない']
+];
+
 function updateTxtLayerConfigList() {
     const container = document.getElementById('txtLayerConfigList');
     const files = loadedFiles.filter(file => file.type === 'txt');
     document.getElementById('txtLayerSection').hidden = !files.length;
     container.replaceChildren();
-    const fields = [
-        ['text0', '表示用原文', '形態素の行を使う'],
-        ['text', '形態素（解析用）'],
-        ['gloss', 'グロス'],
-        ['pos', '品詞', '取り込まない'],
-        ['trans', '自由訳', '取り込まない']
-    ];
     for (const file of files) {
         const panel = document.createElement('fieldset');
         panel.className = 'txt-mapping';
@@ -1685,7 +1700,16 @@ function updateTxtLayerConfigList() {
         const preview = document.createElement('div');
         preview.className = 'txt-preview';
         preview.setAttribute('aria-live', 'polite');
-        fields.forEach(([key, title, optional]) => {
+        const sourceRows = document.createElement('div');
+        sourceRows.className = 'source-rows';
+        panel.append(sourceRows);
+        const settings = document.createElement('details');
+        settings.className = 'source-settings';
+        const summary = document.createElement('summary');
+        summary.textContent = '表示場所に使うTXTの行を変更';
+        settings.append(summary);
+        panel.append(settings);
+        txtDestinations.forEach(([key, title, optional]) => {
             const label = document.createElement('label');
             label.textContent = title;
             const select = document.createElement('select');
@@ -1700,7 +1724,7 @@ function updateTxtLayerConfigList() {
                 rebuildDictionary();
             };
             label.append(select);
-            panel.append(label);
+            settings.append(label);
         });
         preview.innerHTML = renderAlignment(file);
         panel.append(preview);
@@ -2186,6 +2210,103 @@ function updatePreviewChoices() {
     document.getElementById('entryPreview').hidden = !dictionaryData.length;
 }
 
+// 行番号は設定画面だけに重ねる。辞書HTMLには書き出さない。
+function updateSourceTrace() {
+    const panels = document.querySelectorAll('#txtLayerConfigList .source-rows');
+    const files = loadedFiles.filter(file => file.type === 'txt');
+    const card = document.getElementById('previewCard');
+    const formSelect = card.querySelector('.examples-section select');
+    const examples = previewEntry?.examples || [];
+    const visible = formSelect?.selectedIndex > 0 ? examples.filter(ex => exampleForm(ex) === formSelect.value) : examples;
+    const nodes = card.querySelectorAll('.example');
+    card.querySelectorAll('[data-input-row]').forEach(node => {
+        delete node.dataset.inputRow;
+        delete node.dataset.rowLabel;
+        node.classList.remove('trace-active');
+    });
+    card.querySelectorAll('[data-source-caption]').forEach(node => delete node.dataset.sourceCaption);
+    let headerMarked = false;
+    files.forEach((file, fileIndex) => {
+        const panel = panels[fileIndex];
+        if (!panel) return;
+        const exampleIndex = visible.findIndex(ex => sourceByExample.get(ex)?._source_file === file.name && file.items.includes(sourceByExample.get(ex)));
+        const ex = visible[exampleIndex];
+        const sourceItem = ex && sourceByExample.get(ex);
+        const block = file.blocks[sourceItem ? file.items.indexOf(sourceItem) : file.sampleIndex];
+        const origin = (key) => key === 'text0' && !block.lines[file.mapping.text0] ? file.mapping.text : file.mapping[key];
+        function mark(node, key, showLabel = true) {
+            const row = origin(key);
+            if (!node || row == null || !block.lines[row]) return;
+            node.dataset.inputRow = fileIndex + '-' + row;
+            if (showLabel) node.dataset.rowLabel = (row + 1) + '行目';
+            node.style.setProperty('--trace-color', traceColor(row));
+        }
+
+        const example = nodes[exampleIndex];
+        if (example && sourceItem) {
+            example.dataset.sourceCaption = file.name + '　文 ' + block.id;
+            mark(example.querySelector('.example-text'), 'text0');
+            example.querySelectorAll('.gloss-unit').forEach(unit => {
+                const target = unit.classList.contains('target');
+                mark(unit.querySelector('.morph-text'), 'text', target);
+                mark(unit.querySelector('.gloss-text'), 'gloss', target);
+            });
+            mark(example.querySelector('.example-trans'), 'trans');
+            if (!headerMarked) {
+                const surface = exampleForm(ex);
+                if (surface === previewEntry.morph) {
+                    mark(card.querySelector('.morph'), 'text');
+                } else if (!surface && sourceItem.gloss[ex.target_index] === previewEntry.morph) {
+                    mark(card.querySelector('.morph'), 'gloss');
+                } else {
+                    const variant = [...card.querySelectorAll('.allomorph-item')].find(node => (node.dataset.form || node.textContent) === surface);
+                    mark(variant, 'text');
+                }
+                if (sourceItem.pos?.[ex.target_index]) mark(card.querySelector('.pos-badge'), 'pos');
+                mark(card.querySelector('.gloss-main'), 'gloss');
+                headerMarked = true;
+            }
+        }
+
+        const caption = document.createElement('p');
+        caption.textContent = '入力TXT　文 ' + block.id + (sourceItem ? '' : '（入力例）');
+        panel.replaceChildren(caption);
+        block.lines.forEach((line, row) => {
+            const places = txtDestinations.filter(([key]) => origin(key) === row).map(([, title]) => title);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'source-row';
+            button.style.setProperty('--trace-color', traceColor(row));
+            button.setAttribute('aria-pressed', 'false');
+            let value = escapeHtml(line);
+            if (sourceItem && !sourceItem._alignmentMismatch && ['text', 'pos', 'gloss'].some(key => origin(key) === row)) {
+                const tokens = [...line.matchAll(/[^=+~\s-]+/gu)];
+                const token = tokens[ex.target_index];
+                if (token) {
+                    value = escapeHtml(line.slice(0, token.index)) + '<mark>' + escapeHtml(token[0]) + '</mark>'
+                        + escapeHtml(line.slice(token.index + token[0].length));
+                }
+            }
+            button.innerHTML = `<span class="row-number">${row + 1}行目</span><span class="source-value">${value}</span>
+                <span class="row-places">${places.length ? '→ ' + places.join(' ／ ') : '使用しない'}</span>`;
+            const id = fileIndex + '-' + row;
+            button.disabled = !card.querySelector('[data-input-row="' + id + '"]');
+            button.onclick = () => {
+                const enable = button.getAttribute('aria-pressed') === 'false';
+                document.querySelectorAll('.source-row[aria-pressed="true"]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+                button.setAttribute('aria-pressed', String(enable));
+                card.querySelectorAll('[data-input-row]').forEach(node => node.classList.toggle('trace-active', enable && node.dataset.inputRow === id));
+            };
+            panel.append(button);
+        });
+    });
+}
+
+function traceColor(row) {
+    const colors = ['#28589b', '#6d5294', '#8a5419', '#126b56', '#944865'];
+    return colors[row % colors.length];
+}
+
 function renderEntryPreview() {
     const card = document.getElementById('previewCard');
     const index = document.getElementById('previewHeadword').selectedIndex;
@@ -2197,14 +2318,17 @@ function renderEntryPreview() {
     if (!entry || (document.getElementById('exampleLimit').value === 'custom' && !document.getElementById('exampleCount').validity.valid)) {
         previewEntry = null;
         card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : '';
+        updateSourceTrace();
         return;
     }
     [previewEntry] = prepareOutputEntries([entry]);
     card.innerHTML = renderEntry(previewEntry, index, previewHeadwords);
+    updateSourceTrace();
 }
 
 function filterExampleForm(select) {
     showExampleForm(select, previewEntry);
+    updateSourceTrace();
 }
 
 function searchAllomorph(form) {
@@ -2264,7 +2388,10 @@ function prepareOutputEntries(entries) {
             if (ex.audio_file !== undefined || !urlsByItem.size) return ex;
             const source = sourceByExample.get(ex);
             const url = source ? urlsByItem.get(source) : urlsByText.get(ex.text);
-            return url ? { ...ex, audio_file: url, start_time: 0, end_time: 0 } : ex;
+            if (!url) return ex;
+            const withAudio = { ...ex, audio_file: url, start_time: 0, end_time: 0 };
+            if (source) sourceByExample.set(withAudio, source);
+            return withAudio;
         });
         return { ...entry, examples };
     });
