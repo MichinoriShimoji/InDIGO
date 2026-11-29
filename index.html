@@ -298,6 +298,12 @@
 
         .mapping-workspace > .section { min-width: 0; }
         #previewCard { overflow-wrap: anywhere; }
+        #activeTxt { max-width: 100%; padding: 5px; }
+        #previewOrigin { font-size: 13px; margin-bottom: 8px; }
+        #previewOrigin button { margin-left: 8px; padding: 2px 6px; cursor: pointer; }
+        #previewCard [data-origin]::before { content: attr(data-origin); display: block; font-size: 12px; color: #33478c; margin-bottom: 5px; }
+        .txt-mapping .auto-row { margin: 5px 0; overflow-wrap: anywhere; }
+
         @media (min-width: 900px) {
             .mapping-workspace:has(#txtLayerSection:not([hidden])):has(#entryPreview:not([hidden])) {
                 display: grid;
@@ -579,6 +585,7 @@
             <!-- Step 1.5: 層設定（TXT用） -->
             <div class="section" id="txtLayerSection" hidden>
                 <h2><span class="step">1.5</span> TXTの読み込み設定</h2>
+                <label id="txtFilePicker" hidden>確認するTXT <select id="activeTxt"></select></label>
                 <div id="txtLayerConfigList"></div>
             </div>
 
@@ -586,6 +593,7 @@
                 <h2>生成後のInDIGO辞書での表示例</h2>
                 <label for="previewHeadword">表示する見出し語</label>
                 <select id="previewHeadword"></select>
+                <p id="previewOrigin" hidden></p>
                 <div id="previewCard" aria-live="polite"></div>
                 <audio id="mainAudio" hidden></audio>
             </section>
@@ -1399,6 +1407,8 @@ function parseCSVLine(line) {
 
 let corpusData = [];
 let loadedFiles = [];
+let activeTxt = null;
+let showAutoRows = false;
 let dictionaryData = [];
 let audioUrls = {};
 let csvDictionaryData = [];
@@ -1695,105 +1705,133 @@ function updateTxtLayerConfigList() {
     const files = loadedFiles.filter(file => file.type === 'txt');
     document.getElementById('txtLayerSection').hidden = !files.length;
     container.replaceChildren();
-    files.forEach((file, index) => {
-        const panel = document.createElement('fieldset');
-        panel.className = 'txt-mapping';
-        const legend = document.createElement('legend');
-        legend.textContent = file.name;
-        const tabs = document.createElement('div');
-        tabs.className = 'mapping-tabs';
-        tabs.setAttribute('role', 'tablist');
-        tabs.setAttribute('aria-label', file.name + 'の読み込み方式');
-        const content = document.createElement('div');
-        content.id = 'mapping-panel-' + index;
-        content.setAttribute('role', 'tabpanel');
-        panel.append(legend, tabs, content);
-        container.append(panel);
+    container.scrollTop = 0;
+    if (!files.includes(activeTxt)) activeTxt = files.at(-1) || null;
+    const picker = document.getElementById('activeTxt');
+    picker.replaceChildren(...files.map((file, i) => new Option(file.name, i)));
+    picker.selectedIndex = files.indexOf(activeTxt);
+    document.getElementById('txtFilePicker').hidden = files.length < 2;
+    picker.onchange = () => {
+        activeTxt = files[picker.selectedIndex];
+        updateTxtLayerConfigList();
+        updatePreviewChoices();
+        renderEntryPreview();
+    };
+    if (!activeTxt) return;
+    const file = activeTxt;
+    const panel = document.createElement('fieldset');
+    panel.className = 'txt-mapping';
+    const legend = document.createElement('legend');
+    legend.textContent = file.name;
+    const tabs = document.createElement('div');
+    tabs.className = 'mapping-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', file.name + 'の読み込み方式');
+    const content = document.createElement('div');
+    content.id = 'mapping-panel';
+    content.setAttribute('role', 'tabpanel');
+    panel.append(legend, tabs, content);
+    container.append(panel);
 
-        function applyMapping() {
-            file.mapping = file.manual ? file.manualMapping : file.preset.mapping;
-            file.items = validateTxtMapping(file.mapping) ? [] : readMappedItems(file);
-            rebuildDictionary();
-            draw();
-        }
-
-        for (const [manual, title] of [[false, 'オート'], [true, 'マニュアル設定']]) {
-            const tab = document.createElement('button');
-            tab.type = 'button';
-            tab.textContent = title;
-            tab.id = content.id + (manual ? '-manual' : '-auto');
-            tab.setAttribute('role', 'tab');
-            tab.setAttribute('aria-controls', content.id);
-            tab.onclick = () => {
-                if (file.manual === manual) return;
-                file.manual = manual;
-                applyMapping();
-            };
-            tab.onkeydown = event => {
-                const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
-                if (!keys.includes(event.key)) return;
-                event.preventDefault();
-                const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : Number(!manual);
-                tabs.children[target].focus();
-                tabs.children[target].click();
-            };
-            tabs.append(tab);
-        }
-
-        function draw() {
-            const mode = Number(file.manual);
-            Array.from(tabs.children).forEach((tab, i) => {
-                tab.setAttribute('aria-selected', String(i === mode));
-                tab.tabIndex = i === mode ? 0 : -1;
-            });
-            content.setAttribute('aria-labelledby', tabs.children[mode].id);
-            content.replaceChildren();
-            if (file.manual) {
-                const lines = file.blocks[file.sampleIndex].lines;
-                lines.forEach((line, row) => {
-                    const label = document.createElement('label');
-                    label.className = 'manual-row';
-                    label.innerHTML = `<span><small>${row + 1}行目</small><code>${escapeHtml(line)}</code></span>`;
-                    const select = document.createElement('select');
-                    select.setAttribute('aria-label', (row + 1) + '行目の用途');
-                    for (const [value, title] of txtRowRoles) select.add(new Option(title, value));
-                    select.value = Object.keys(file.mapping).filter(key => file.mapping[key] === row).join('+');
-                    select.onchange = () => {
-                        const roles = select.value.split('+');
-                        for (const key of Object.keys(file.manualMapping)) {
-                            if (roles.includes(key)) file.manualMapping[key] = row;
-                            else if (file.manualMapping[key] === row) file.manualMapping[key] = null;
-                        }
-                        applyMapping();
-                        content.querySelectorAll('select')[row].focus();
-                    };
-                    label.append(select);
-                    content.append(label);
-                });
-            } else {
-                const info = document.createElement('p');
-                info.textContent = file.preset.lineCount <= 5 ? `${file.preset.lineCount}行形式のプリセットで読み込みました。` : `${file.preset.lineCount}行形式に基本配置を仮適用しました。必要に応じてマニュアル設定で変更できます。`;
-                content.append(info);
-            }
-            const missing = validateTxtMapping(file.mapping);
-            if (missing) {
-                const message = document.createElement('p');
-                message.setAttribute('role', 'status');
-                message.textContent = missing;
-                content.append(message);
-            } else {
-                const unmatched = file.items.filter(item => item._alignmentMismatch);
-                if (unmatched.length) {
-                    const details = document.createElement('details');
-                    const summary = document.createElement('summary');
-                    summary.textContent = `区切りがそろわない文（${unmatched.length}件）`;
-                    details.append(summary, unmatched.map(item => `(${item._sentence_id})`).join('、'));
-                    content.append(details);
-                }
-            }
-        }
+    function applyMapping() {
+        file.mapping = file.manual ? file.manualMapping : file.preset.mapping;
+        file.items = validateTxtMapping(file.mapping) ? [] : readMappedItems(file);
+        rebuildDictionary();
         draw();
-    });
+    }
+
+    for (const [manual, title] of [[false, 'オート'], [true, 'マニュアル設定']]) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.textContent = title;
+        tab.id = content.id + (manual ? '-manual' : '-auto');
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', content.id);
+        tab.onclick = () => {
+            if (file.manual === manual) return;
+            file.manual = manual;
+            applyMapping();
+        };
+        tab.onkeydown = event => {
+            const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : Number(!manual);
+            tabs.children[target].focus();
+            tabs.children[target].click();
+        };
+        tabs.append(tab);
+    }
+
+    function draw() {
+        const mode = Number(file.manual);
+        Array.from(tabs.children).forEach((tab, i) => {
+            tab.setAttribute('aria-selected', String(i === mode));
+            tab.tabIndex = i === mode ? 0 : -1;
+        });
+        content.setAttribute('aria-labelledby', tabs.children[mode].id);
+        content.replaceChildren();
+        if (file.manual) {
+            const lines = file.blocks[file.sampleIndex].lines;
+            lines.forEach((line, row) => {
+                const label = document.createElement('label');
+                label.className = 'manual-row';
+                label.innerHTML = `<span><small>${row + 1}行目</small><code>${escapeHtml(line)}</code></span>`;
+                const select = document.createElement('select');
+                select.setAttribute('aria-label', (row + 1) + '行目の用途');
+                for (const [value, title] of txtRowRoles) select.add(new Option(title, value));
+                select.value = Object.keys(file.mapping).filter(key => file.mapping[key] === row).join('+');
+                select.onchange = () => {
+                    const roles = select.value.split('+');
+                    for (const key of Object.keys(file.manualMapping)) {
+                        if (roles.includes(key)) file.manualMapping[key] = row;
+                        else if (file.manualMapping[key] === row) file.manualMapping[key] = null;
+                    }
+                    applyMapping();
+                    content.querySelectorAll('select')[row].focus();
+                };
+                label.append(select);
+                content.append(label);
+            });
+        } else {
+            const info = document.createElement('p');
+            info.textContent = file.preset.lineCount <= 5 ? `${file.preset.lineCount}行形式のプリセットで読み込みました。` : `${file.preset.lineCount}行形式に基本配置を仮適用しました。必要に応じてマニュアル設定で変更できます。`;
+            content.append(info);
+            const sampleBlock = file.blocks[file.sampleIndex];
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            details.open = showAutoRows;
+            details.ontoggle = () => { if (details.isConnected) showAutoRows = details.open; };
+            summary.textContent = `自動配置を確認（文 ${sampleBlock.id}）`;
+            details.append(summary);
+            sampleBlock.lines.forEach((line, row) => {
+                const roles = Object.keys(file.mapping).filter(key => file.mapping[key] === row).join('+');
+                const role = txtRowRoles.find(([value]) => value === roles)[1];
+                const result = document.createElement('p');
+                result.className = 'auto-row';
+                result.textContent = `${row + 1}行目　${line} → ${role}`;
+                details.append(result);
+            });
+            content.append(details);
+        }
+        const missing = validateTxtMapping(file.mapping);
+        if (missing) {
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            message.textContent = missing;
+            content.append(message);
+        } else {
+            const unmatched = file.items.filter(item => item._alignmentMismatch);
+            if (unmatched.length) {
+                const details = document.createElement('details');
+                const summary = document.createElement('summary');
+                summary.textContent = `区切りがそろわない文（${unmatched.length}件）`;
+                details.append(summary, unmatched.map(item => `(${item._sentence_id})`).join('、'));
+                content.append(details);
+            }
+        }
+    }
+    draw();
 }
 
 async function fetchZenodoFiles(recordUrl, fileName) {
@@ -2031,10 +2069,15 @@ function handleFile(file, content) {
             if (blocks.length) {
                 const sampleIndex = blocks.reduce((best, block, i) => block.lines.length > blocks[best].lines.length ? i : best, 0);
                 const preset = detectTxtPreset(blocks);
-                const source = { name: filename, count: blocks.length, baseName: filename.replace(/\.txt$/i, ''),
+                let name = filename;
+                for (let copy = 2; loadedFiles.some(f => f.type === 'txt' && f.name === name); copy++) {
+                    name = filename.replace(/\.txt$/i, match => ` (${copy})${match}`);
+                }
+                const source = { name, count: blocks.length, baseName: filename.replace(/\.txt$/i, ''),
                     type: 'txt', blocks, sampleIndex, preset, manual: false, manualMapping: { ...preset.mapping }, mapping: preset.mapping };
                 source.items = readMappedItems(source);
                 loadedFiles.push(source);
+                activeTxt = source;
             } else {
                 alert(`テキストファイルに文が見つかりません: ${filename}`);
             }
@@ -2254,27 +2297,34 @@ let currentlyPlaying = null;
 
 function updatePreviewChoices() {
     const select = document.getElementById('previewHeadword');
-    const previous = select.value;
-    const sampleFile = loadedFiles.find(file => file.type === 'txt');
-    const sample = sampleFile?.items[sampleFile.sampleIndex];
-    let sampleIndex = -1;
-    let firstPosition = Infinity;
+    const previous = activeTxt ? activeTxt.previewKey : select.value;
+    const items = activeTxt?.items || [];
+    const order = new Map(items.map((item, i) => [item, i]));
+    const sample = items[activeTxt?.sampleIndex];
+    let defaultIndex = -1, firstSentence = Infinity, firstPosition = Infinity;
+    let previousMatches = !activeTxt;
     select.replaceChildren();
     previewHeadwords = new Set(dictionaryData.map(entry => normalizeMorph(entry.morph)));
     dictionaryData.forEach((entry, index) => {
         const key = JSON.stringify([entry.morph, entry.pos, entry.gloss]);
         select.add(new Option([entry.morph, entry.pos, entry.gloss].filter(Boolean).join('　'), key));
-        if (sample && !previous) {
-            for (const ex of entry.examples) {
-                if (sourceByExample.get(ex) === sample && ex.target_index < firstPosition) {
-                    firstPosition = ex.target_index;
-                    sampleIndex = index;
-                }
+        if (!activeTxt) return;
+        for (const ex of entry.examples) {
+            const item = sourceByExample.get(ex);
+            if (!order.has(item)) continue;
+            if (key === previous) previousMatches = true;
+            const sentence = item === sample ? -1 : order.get(item);
+            if (sentence < firstSentence || (sentence === firstSentence && ex.target_index < firstPosition)) {
+                firstSentence = sentence;
+                firstPosition = ex.target_index;
+                defaultIndex = index;
             }
         }
     });
-    select.value = previous;
-    if (select.selectedIndex < 0 && dictionaryData.length) select.selectedIndex = Math.max(sampleIndex, 0);
+    select.value = previous || '';
+    if (select.selectedIndex < 0 || !previousMatches) {
+        select.selectedIndex = activeTxt ? defaultIndex : (dictionaryData.length ? 0 : -1);
+    }
     document.getElementById('entryPreview').hidden = !dictionaryData.length;
 }
 
@@ -2282,21 +2332,54 @@ function renderEntryPreview() {
     const card = document.getElementById('previewCard');
     const index = document.getElementById('previewHeadword').selectedIndex;
     const entry = dictionaryData[index];
+    if (activeTxt) activeTxt.previewKey = document.getElementById('previewHeadword').value;
+    const origin = document.getElementById('previewOrigin');
+    origin.replaceChildren();
+    origin.hidden = !activeTxt || document.getElementById('txtFilePicker').hidden;
+    if (!origin.hidden) origin.textContent = `確認中：${activeTxt.name}`;
     if (currentlyPlaying) {
         document.getElementById('mainAudio').pause();
         currentlyPlaying = null;
     }
     if (!entry || (document.getElementById('exampleLimit').value === 'custom' && !document.getElementById('exampleCount').validity.valid)) {
         previewEntry = null;
-        card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : '';
+        card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : activeTxt ? 'このTXTの設定で表示できる見出し語がありません。' : '';
         return;
     }
     [previewEntry] = prepareOutputEntries([entry]);
     card.innerHTML = renderEntry(previewEntry, index, previewHeadwords);
+    card.scrollTop = 0;
+    markPreviewSources();
+}
+
+function markPreviewSources() {
+    const origin = document.getElementById('previewOrigin');
+    if (origin.hidden || !activeTxt) return;
+    origin.textContent = `確認中：${activeTxt.name}`;
+    const card = document.getElementById('previewCard');
+    const form = card.querySelector('.examples-section select');
+    const examples = form?.selectedIndex > 0 ? previewEntry.examples.filter(ex => exampleForm(ex) === form.value) : previewEntry.examples;
+    const items = new Set(activeTxt.items);
+    const nodes = card.querySelectorAll('.example');
+    const first = examples.findIndex(ex => items.has(sourceByExample.get(ex)));
+    examples.forEach((ex, i) => {
+        const item = sourceByExample.get(ex);
+        if (items.has(item)) nodes[i].dataset.origin = `${activeTxt.name}　文 ${item._sentence_id}`;
+    });
+    if (first < 0) {
+        origin.append('（表示中の用例にこのTXTの文はありません）');
+    } else if (first > 0) {
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        jump.textContent = 'このTXTの用例へ';
+        jump.onclick = () => nodes[first].scrollIntoView({ block: 'center' });
+        origin.append(jump);
+    }
 }
 
 function filterExampleForm(select) {
     showExampleForm(select, previewEntry);
+    markPreviewSources();
 }
 
 function searchAllomorph(form) {
@@ -2942,11 +3025,17 @@ dropZone.ondrop = (e) => {
 
 fileInput.onchange = (e) => handleFiles(e.target.files);
 
+let pendingImport = Promise.resolve();
 function handleFiles(files) {
-    for (const file of files) {
-        const reader = new FileReader();
-        reader.onload = (e) => handleFile(file, e.target.result);
-        reader.readAsText(file);
+    // 追加順で処理し、最後に選んだTXTを確認対象にする。
+    for (const file of Array.from(files)) {
+        pendingImport = pendingImport.then(async () => {
+            try {
+                handleFile(file, await file.text());
+            } catch (error) {
+                alert(`${file.name} の読み込みに失敗しました：${error.message}`);
+            }
+        });
     }
     fileInput.value = '';
 }
