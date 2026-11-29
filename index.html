@@ -13,7 +13,7 @@
             padding: 20px;
         }
         .container { 
-            max-width: 800px; 
+            width: 100%;
             margin: 0 auto; 
             background: white;
             border-radius: 16px;
@@ -151,6 +151,14 @@
             border-radius: 8px;
             font-size: 14px;
         }
+        #exampleLimit, #exampleCount {
+            padding: 6px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 5px;
+            font: inherit;
+        }
+        #exampleCount { width: 7em; }
+        #exampleRange { font-size: 13px; }
         .input-group input:focus { outline: none; border-color: #3949ab; }
         .input-group small {
             display: block;
@@ -275,19 +283,57 @@
             font-size: 13px;
         }
         
-        .btn-reload {
-            padding: 10px 20px;
-            background: #17a2b8;
-            color: white;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 14px;
+        .txt-mapping { padding: 14px; margin: 12px 0; border: 1px solid #ced4da; border-radius: 8px; min-width: 0; }
+        .txt-mapping legend { padding: 0 5px; font-weight: bold; }
+        .mapping-tabs { display: flex; gap: 4px; border-bottom: 1px solid #ced4da; margin-bottom: 10px; }
+        .mapping-tabs button { background: transparent; color: #475467; cursor: pointer; border: 0; padding: 7px 12px; }
+        .mapping-tabs [aria-selected="true"] { color: #283593; border-bottom: 3px solid #3949ab; font-weight: bold; }
+        .txt-mapping p, .txt-mapping details { font-size: 13px; margin: 8px 0; }
+        .txt-mapping summary { cursor: pointer; }
+        .manual-map { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+        .manual-map caption { text-align: left; font-size: 13px; margin: 6px 0; }
+        .manual-map th, .manual-map td { border-bottom: 1px solid #e5e7eb; padding: 6px 2px; }
+        .manual-map thead th { color: #475467; font-size: 12px; }
+        .manual-map .direction { width: 1.5em; color: #667085; text-align: center; }
+        .manual-map select { width: 100%; min-width: 0; padding: 5px 1px; }
+        .manual-source { display: block; width: 100%; text-align: left; padding: 4px; border: 1px solid transparent; background: none; border-radius: 4px; cursor: pointer; }
+        .manual-source small { display: block; color: #536071; }
+        .manual-source code { font-weight: normal; overflow-wrap: anywhere; }
+        .manual-source[aria-pressed="true"], #previewCard .mapped-part { outline: 2px solid #4858a4; outline-offset: 1px; background-color: #eef1ff; }
+        .manual-source:focus-visible { outline: 3px solid #2534a2; }
+        #previewHeadword { max-width: 100%; margin-bottom: 12px; padding: 5px; }
+
+        .mapping-workspace > .section { min-width: 0; }
+        #previewCard { overflow-wrap: anywhere; }
+        #activeTxt { max-width: 100%; padding: 5px; }
+        #previewOrigin { font-size: 13px; margin-bottom: 8px; }
+        #previewOrigin button { margin-left: 8px; padding: 2px 6px; cursor: pointer; }
+        #previewCard [data-origin]::before { content: attr(data-origin); display: block; font-size: 12px; color: #33478c; margin-bottom: 5px; }
+        .txt-mapping .auto-row { margin: 5px 0; overflow-wrap: anywhere; }
+
+        @media (min-width: 900px) {
+            .mapping-workspace:has(#txtLayerSection:not([hidden])):has(#entryPreview:not([hidden])) {
+                display: grid;
+                grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+            }
+            .mapping-workspace > .section { padding: 20px clamp(16px, 1.8vw, 30px); }
+            #txtLayerSection:not([hidden]) + #entryPreview { border-left: 1px solid #dee2e6; }
+            #txtLayerConfigList, #previewCard { max-height: 65vh; overflow: auto; }
+            header { padding: 18px 30px; }
+            header h1 { font-size: 3rem; margin-bottom: 4px; }
+            header .credits { margin-top: 6px; }
+            .section:has(.file-tag) .drop-zone { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 16px; }
+            .section:has(.file-tag) .drop-zone-icon { font-size: 24px; margin: 0; }
+            .stats-box { display: flex; align-items: center; gap: 20px; padding: 8px 15px; }
+            .stats-box h3 { margin: 0; }
+            .stats-grid { display: flex; gap: 24px; }
+            .stat-item { display: flex; align-items: baseline; gap: 4px; }
         }
-        .btn-reload:hover {
-            background: #138496;
+        @media (max-width: 600px) {
+            body { padding: 8px; }
+            .section { padding: 18px 14px; }
         }
-        
+
         .audio-url-item {
             margin-bottom: 15px;
             padding: 15px;
@@ -464,6 +510,44 @@
             color: #6c757d;
         }
     </style>
+    <style id="exampleStyles">
+        .entry { padding: 14px 20px; border-radius: 10px; margin-bottom: 8px; background: #ffffff; border: 1px solid #e3e6f0; border-left: 4px solid #3949ab; transition: box-shadow 0.15s, border-left-color 0.15s; }
+        .entry:hover { box-shadow: 0 3px 12px rgba(57,73,171,0.12); border-left-color: #1a237e; background: #fafbff; }
+        .entry-header { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+        .entry-header-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .morph { font-size: 26px; font-weight: bold; color: #1a1a2e; line-height: 1.2; }
+        .morph-index { font-size: 13px; color: #6c757d; vertical-align: super; }
+        .pos-badge { padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .entry-header-forms { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 0; }
+        .phoneme { font-size: 15px; color: #6c757d; font-family: 'Consolas', 'Monaco', monospace; }
+        .ipa { font-size: 15px; color: #3949ab; font-family: 'Doulos SIL', 'Charis SIL', 'Gentium Plus', 'Noto Sans', sans-serif; line-height: 1.6; }
+        .gloss-main { font-size: 17px; color: #2d3436; margin-top: 2px; }
+        .allomorphs { font-size: 13px; color: #6c757d; margin: 8px 0; padding: 6px 10px; background: #f8f9fa; border-radius: 4px; border-left: 3px solid #856404; }
+        .allomorphs::before { content: "異形態: "; font-weight: bold; color: #856404; }
+        .allomorph-item { display: inline-block; background: #e9ecef; padding: 2px 8px; border-radius: 3px; margin: 2px 3px 2px 0; font-family: monospace; font-size: 14px; }
+        .allomorph-link { cursor: pointer; background: #d4edda; border: 1px solid #28a745; color: #155724; }
+        .allomorph-link:hover { background: #c3e6cb; }
+        .examples-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #dee2e6; }
+        .examples-title { font-size: 12px; font-weight: bold; color: #6c757d; margin-bottom: 8px; }
+        .pos-V { background: #cce5ff; color: #004085; } .pos-N { background: #d4edda; color: #155724; } .pos-AUX { background: #fff3cd; color: #856404; } .pos-ADJ { background: #f8d7da; color: #721c24; } .pos-ADV { background: #e2d5f1; color: #5a2d82; } .pos-PRN { background: #d1ecf1; color: #0c5460; } .pos-CONJ { background: #d4edda; color: #155724; } .pos-CP { background: #ffeaa7; color: #856404; } .pos-ISP { background: #dfe6e9; color: #2d3436; } .pos-SFP { background: #fab1a0; color: #6c3d00; } .pos-INTJ { background: #fd79a8; color: #6c1e3d; } .pos-VAFX { background: #74b9ff; color: #003366; } .pos-NAFX { background: #a29bfe; color: #2d1f5c; } .pos-FN { background: #81ecec; color: #006266; } .pos-PN { background: #ffeaa7; color: #6c5000; } .pos-NUM { background: #fdcb6e; color: #5a4000; } .pos-CJP { background: #00cec9; color: #006266; } .pos-LP { background: #a8e6cf; color: #1b5e20; } .pos-CLF { background: #b2bec3; color: #2d3436; } .pos-default { background: #e9ecef; color: #495057; }
+        .example { margin-bottom: 12px; padding: 10px; background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%); border-radius: 8px; font-size: 13px; }
+        .example-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .play-btn { width: 32px; height: 32px; border: none; border-radius: 50%; background: linear-gradient(135deg, #3949ab 0%, #1a237e 100%); color: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
+        .play-btn:hover { transform: scale(1.1); box-shadow: 0 3px 10px rgba(102,126,234,0.4); }
+        .audio-error { margin: 4px 0; color: #93332c; font-size: 13px; }
+        .play-btn.playing { background: #e74c3c; }
+        .speaker-tag { font-size: 12px; font-weight: bold; color: #6c757d; background: #e9ecef; padding: 2px 8px; border-radius: 4px; flex-shrink: 0; }
+        .example-text { font-size: 14px; color: #1a1a2e; line-height: 1.5; font-weight: 500; flex: 1; }
+        .example-trans { font-size: 13px; color: #2d3436; margin-bottom: 8px; padding: 6px 10px; background: #fff; border-radius: 4px; border-left: 3px solid #3949ab; }
+        .example-trans::before { content: "訳: "; font-weight: bold; color: #3949ab; }
+        .interlinear { display: flex; flex-wrap: wrap; gap: 2px; font-family: 'Consolas', 'Monaco', monospace; padding-top: 8px; border-top: 1px solid #dee2e6; }
+        .gloss-unit { display: flex; flex-direction: column; align-items: center; padding: 3px 5px; margin-right: 4px; border-radius: 3px; background: #fff; }
+        .gloss-unit.target { background: #fff3cd; border: 2px solid #ffc107; }
+        .gloss-unit .morph-text { font-size: 13px; color: #1a1a2e; font-weight: 500; }
+        .gloss-unit .gloss-text { font-size: 10px; color: #6c757d; }
+        .gloss-unit.target .morph-text { color: #856404; font-weight: bold; }
+        .gloss-unit.target .gloss-text { color: #856404; }
+    </style>
 </head>
 <body>
     <div class="container">
@@ -505,20 +589,29 @@
             </div>
         </div>
         
-        <!-- Step 1.5: 層設定（TXT用） -->
-        <div class="section" id="txtLayerSection" style="display:none;">
-            <h2><span class="step">1.5</span> 層構成を設定</h2>
-            <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">各行がどの層に対応するか設定してください</p>
-            <div id="txtLayerConfigList"></div>
-            <button class="btn-reload" id="btnReloadTxt">🔄 層設定を反映して再読み込み</button>
+        <div class="mapping-workspace">
+            <!-- Step 1.5: 層設定（TXT用） -->
+            <div class="section" id="txtLayerSection" hidden>
+                <h2><span class="step">1.5</span> TXTの読み込み設定</h2>
+                <label id="txtFilePicker" hidden>確認するTXT <select id="activeTxt"></select></label>
+                <div id="txtLayerConfigList"></div>
+            </div>
+
+            <section class="section" id="entryPreview" hidden>
+                <h2>生成後のInDIGO辞書での表示例</h2>
+                <label for="previewHeadword">表示する見出し語</label>
+                <select id="previewHeadword"></select>
+                <p id="previewOrigin" hidden></p>
+                <div id="previewCard" aria-live="polite"></div>
+            </section>
         </div>
-        
+
         <!-- Step 2: 音声URLリスト（オプション） -->
         <div class="section" id="audioSection" style="display:none;">
             <h2><span class="step">2</span> 音声URLリスト（オプション）</h2>
             <p style="font-size:13px; color:#6c757d; margin-bottom:15px;">
                 ZenodoレコードURLを入力して「取得」をクリックすると、音声ファイルのURLを自動取得します。<br>
-                または、URLリストを直接貼り付けることもできます。文番号順に対応させてください。
+                URLリストも貼り付けられます。016_…wav は文 (16) に対応します。すべて番号なしのURLなら、1行目を文 (1) として対応させます。空行は欠番にできます。
             </p>
             <div id="audioUrlInputs"></div>
         </div>
@@ -578,6 +671,22 @@
         <!-- Step 4: 生成 -->
         <div class="section">
             <h2><span class="step">4</span> HTMLを生成</h2>
+            <div class="input-group">
+                <label for="exampleLimit">収録する用例数</label>
+                <select id="exampleLimit">
+                    <option value="all" selected>全件（異形態の用例を含む）</option>
+                    <option value="custom" disabled>件数を選ぶ</option>
+                </select>
+                <span id="exampleCountControls" hidden>
+                    <select id="exampleUnit" aria-label="用例数の上限を適用する単位">
+                        <option value="entry">見出し語ごとに</option>
+                        <option value="form">語形ごとに（見出し形・各異形態）</option>
+                    </select>
+                    <input id="exampleCount" type="number" min="1" step="1" value="1" required aria-label="収録する用例の上限" aria-describedby="exampleRange"> 件まで
+                </span>
+                <span id="exampleRange" aria-live="polite"></span>
+                <small>辞書HTMLと、そこからダウンロードするCSVの両方に反映されます。</small>
+            </div>
             <button class="btn-generate" id="btnGenerate" disabled>
                 📄 辞書HTMLを生成
             </button>
@@ -604,9 +713,11 @@
 // Dictionary Builder
 // ============================================================================
 
+// 出力データに内部情報を含めず、用例を元の発話に対応づける。
+const sourceByExample = new WeakMap();
+
 class DictionaryBuilder {
-    constructor(maxExamples = 3) {
-        this.maxExamples = maxExamples;
+    constructor() {
         this.tokenFreq = new Map();
         this.allomorphToHead = new Map();
         this.entries = new Map();
@@ -841,18 +952,22 @@ class DictionaryBuilder {
                 const alloKey = `${p}|${g}|${m}`;
                 const head = this.allomorphToHead.get(alloKey) || m;
                 const entryKey = `${head}|${p}|${g}`;
-                if (!this.entries.has(entryKey) || seen.has(entryKey)) continue;
-                seen.add(entryKey);
+                // 同じ文に見出し形と異形態が共起した場合は、それぞれの位置を用例に残す。
+                const formKey = `${m}|${p}|${g}`;
+                if (!this.entries.has(entryKey) || seen.has(formKey)) continue;
+                seen.add(formKey);
                 if (!this.examplesByKey.has(entryKey)) this.examplesByKey.set(entryKey, []);
-                this.examplesByKey.get(entryKey).push({
+                const example = {
                     text, trans, morphs, glosses, pos_list: posList,
                     target_index: i, audio_file: _audio_file, start_time, end_time, speaker: _speaker
-                });
+                };
+                sourceByExample.set(example, item);
+                this.examplesByKey.get(entryKey).push(example);
             }
         }
         for (const [key, entry] of this.entries) {
             const all = this.examplesByKey.get(key) || [];
-            entry.examples = [...all.filter(e => e.trans), ...all.filter(e => !e.trans)].slice(0, this.maxExamples);
+            entry.examples = [...all.filter(e => e.trans), ...all.filter(e => !e.trans)];
         }
     }
     
@@ -884,107 +999,78 @@ class DictionaryBuilder {
 // Glossed Text Parser (テキストファイル形式)
 // ============================================================================
 
-// TXTファイルの行数を検出
-function detectTxtLineCount(content) {
-    const lines = content.split(/\r?\n/);
-    let currentLines = [];
-    
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        // (数字) または (数字) [話者ID] の形式を検出
-        const idMatch = line.match(/^\((\d+)\)(?:\s*\[([^\]]+)\])?$/);
-        if (idMatch) {
-            if (currentLines.length > 0) {
-                return currentLines.length;
-            }
-            currentLines = [];
-        } else if (line) {
-            currentLines.push(line);
+function readTxtBlocks(content) {
+    const blocks = [];
+    let block;
+    for (const raw of content.split(/\r?\n/)) {
+        const line = raw.trim();
+        const header = line.match(/^\((\d+)\)(?:\s*\[([^\]]+)\])?$/);
+        if (header) {
+            block = { id: Number(header[1]), speaker: header[2] || null, lines: [] };
+            blocks.push(block);
+        } else if (block && line) {
+            block.lines.push(line);
         }
     }
-    return currentLines.length || 3;
+    return blocks.filter(b => b.lines.length >= 2);
 }
 
-// デフォルトの層設定を返す
-function getDefaultLayerConfig(lineCount) {
-    const layerOptions = ['text0', 'text', 'gloss', 'pos', 'trans'];
-    let layers;
-    
-    switch (lineCount) {
-        case 2:
-            layers = ['text', 'gloss'];
-            break;
-        case 3:
-            layers = ['text', 'gloss', 'trans'];
-            break;
-        case 4:
-            layers = ['text', 'gloss', 'pos', 'trans'];
-            break;
-        case 5:
-            layers = ['text0', 'text', 'gloss', 'pos', 'trans'];
-            break;
-        default:
-            layers = ['text', 'gloss', 'trans'];
+function detectTxtPreset(blocks) {
+    // 短い発話など一部の例外に左右されないよう、最も多い行数で初期配置を選ぶ。
+    const frequencies = new Map();
+    for (const { lines } of blocks) frequencies.set(lines.length, (frequencies.get(lines.length) || 0) + 1);
+    const [lineCount] = [...frequencies.keys()].sort((a, b) => frequencies.get(b) - frequencies.get(a) || b - a);
+    const full = blocks.filter(b => b.lines.length === lineCount);
+    const majority = predicate => full.filter(({ lines }) => predicate(lines)).length > full.length / 2;
+    const posTags = new Set(['V', 'N', 'AUX', 'ADJ', 'ADV', 'ADN', 'PRN', 'CONJ', 'CP', 'ISP', 'SFP',
+        'INTJ', 'VAFX', 'NAFX', 'FN', 'PN', 'NUM', 'CLF', 'CJP', 'LP', 'DET', 'PART', 'PUNCT', 'PROPN']);
+    const tagged = line => {
+        const tags = splitMorphemesNoBoundary(line.replace(/\s+/g, '='));
+        return tags.length > 0 && tags.every(tag => posTags.has(tag));
+    };
+    const parts = splitMorphemesNoBoundary;
+    const firstSegmented = ([first, second, gloss]) => {
+        const words = first.split(/\s+/).map(parts);
+        const glossWords = gloss.split(/\s+/);
+        return words.some(word => word.length > 1)
+            && words.flat().join(' ') === second.split(/\s+/).join(' ')
+            && words.length === glossWords.length && words.every((word, i) => word.length === parts(glossWords[i]).length);
+    };
+    const originalAndAnalysis = ([first, second, gloss]) => {
+        const segmented = second.split(/\s+/);
+        const glossWords = gloss.split(/\s+/);
+        return /[=~+\-]/.test(second)
+            && first.replace(/\s/g, '') === second.replace(/[\s=~+\-]/g, '')
+            && segmented.length === glossWords.length
+            && segmented.every((word, i) => parts(word).length === parts(glossWords[i]).length);
+    };
+    const mapping = { text0: 0, text: 0, gloss: 1, pos: null, trans: null };
+    if (lineCount === 5 || (lineCount === 4 && majority(lines => firstSegmented(lines) || originalAndAnalysis(lines)))) {
+        mapping.text = majority(firstSegmented) ? 0 : 1;
+        mapping.gloss = 2;
+        if (lineCount === 5 || majority(lines => tagged(lines[3]))) mapping.pos = 3;
+        if (lineCount === 5) mapping.trans = 4;
+        else if (mapping.pos === null) mapping.trans = 3;
+    } else if (lineCount === 4) {
+        mapping.pos = 2;
+        mapping.trans = 3;
+    } else if (lineCount >= 3) {
+        if (lineCount === 3 && majority(lines => originalAndAnalysis(lines) || firstSegmented(lines))) {
+            mapping.text = majority(firstSegmented) ? 0 : 1;
+            mapping.gloss = 2;
+        } else if (lineCount === 3 && majority(lines => tagged(lines[2]))) mapping.pos = 2;
+        else mapping.trans = 2;
     }
-    
-    return { layers, lineCount };
+    return { lineCount, mapping };
 }
 
-function parseGlossedText(content, layerConfig) {
-    const lines = content.split(/\r?\n/);
-    const result = [];
-    
-    let currentId = null;
-    let currentSpeaker = null;
-    let currentLines = [];
-    
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        
-        // 文番号の検出: (1), (2), または (1) [話者ID] など
-        const idMatch = line.match(/^\((\d+)\)(?:\s*\[([^\]]+)\])?$/);
-        if (idMatch) {
-            // 前の文を処理
-            if (currentId !== null && currentLines.length > 0) {
-                const parsed = parseGlossedBlock(currentId, currentLines, layerConfig, currentSpeaker);
-                if (parsed) result.push(parsed);
-            }
-            currentId = parseInt(idMatch[1]);
-            currentSpeaker = idMatch[2] || null;  // 話者ID（存在すれば）
-            currentLines = [];
-        } else if (line && currentId !== null) {
-            currentLines.push(line);
-        }
-    }
-    
-    // 最後の文を処理
-    if (currentId !== null && currentLines.length > 0) {
-        const parsed = parseGlossedBlock(currentId, currentLines, layerConfig, currentSpeaker);
-        if (parsed) result.push(parsed);
-    }
-    
-    return result;
-}
+function parseGlossedBlock({ id, lines, speaker }, mapping) {
+    const text0Line = lines[mapping.text0] || '';
+    const textLine = lines[mapping.text] || '';
+    const glossLine = lines[mapping.gloss] || '';
+    const posLine = lines[mapping.pos] || '';
+    const transLine = lines[mapping.trans] || '';
 
-function parseGlossedBlock(id, lines, layerConfig, speaker) {
-    // layerConfig.layers = ['text0', 'text', 'gloss', 'pos', 'trans'] など
-    const layers = layerConfig?.layers || ['text', 'gloss', 'trans'];
-    
-    if (lines.length < 2) return null;
-    
-    // 各層のデータを取得
-    const layerData = {};
-    for (let i = 0; i < layers.length && i < lines.length; i++) {
-        layerData[layers[i]] = lines[i];
-    }
-    
-    // text0がある場合はそれを原文として使用、なければtextを使用
-    const text0Line = layerData.text0 || '';
-    const textLine = layerData.text || '';
-    const glossLine = layerData.gloss || '';
-    const posLine = layerData.pos || '';
-    const transLine = layerData.trans || '';
-    
     // 表示用テキストはtext0があればそれを、なければtextを使用
     const displayText = text0Line || textLine;
     
@@ -998,6 +1084,8 @@ function parseGlossedBlock(id, lines, layerConfig, speaker) {
     const allGlosses = [];
     const allPos = [];
     
+    let mismatch = textWords.length !== glossWords.length || (mapping.pos !== null && textWords.length !== posWords.length);
+
     // text層の単語数を基準に処理
     for (let i = 0; i < textWords.length; i++) {
         const textWord = textWords[i] || '';
@@ -1013,6 +1101,7 @@ function parseGlossedBlock(id, lines, layerConfig, speaker) {
         const posParts = posWord ? splitMorphemesNoBoundary(posWord) : [];
         
         // text層の形態素数とgloss層の形態素数の大きい方を基準にする
+        if (morphParts.length !== glossParts.length || (mapping.pos !== null && morphParts.length !== posParts.length)) mismatch = true;
         const maxParts = Math.max(morphParts.length, glossParts.length, posParts.length);
         
         for (let j = 0; j < maxParts; j++) {
@@ -1049,6 +1138,7 @@ function parseGlossedBlock(id, lines, layerConfig, speaker) {
         morphs: allMorphs,
         gloss: allGlosses,
         trans: transLine,
+        _alignmentMismatch: mismatch,
         _sentence_id: id,
         _speaker: speaker || null  // 話者ID
     };
@@ -1168,6 +1258,7 @@ function parseCSV(content) {
     const exStartIdx = headerMap['ex_start'];
     const exEndIdx = headerMap['ex_end'];
     const exTargetIdx = headerMap['ex_target'];
+    const exFormIdx = headerMap['ex_form'];
     const exSpeakerIdx = headerMap['ex_speaker'];
     
     // エントリをマップで管理（同じmorph+pos+glossは統合）
@@ -1233,6 +1324,7 @@ function parseCSV(content) {
             const glosses = exGlossesStr ? exGlossesStr.split('|') : [];
             
             // target_indexの決定：指定があればそれを使用、なければ自動検出
+            const form = cols[exFormIdx]?.trim() || '';
             let targetIndex = undefined;
             const rawTarget = exTargetIdx !== undefined ? (cols[exTargetIdx]?.trim() || '') : '';
             // シングルクォートを除去してパース（Excelエスケープ対策）
@@ -1251,7 +1343,7 @@ function parseCSV(content) {
                 for (let j = 0; j < morphs.length; j++) {
                     const morphToken = stripForCompare(morphs[j]).toLowerCase();
                     // 見出し語と一致、または異形態のいずれかと一致
-                    if (morphToken === morphBase || allomorphs.includes(morphToken)) {
+                    if (form ? morphs[j].replace(/[.,]/g, '') === form : morphToken === morphBase || allomorphs.includes(morphToken)) {
                         targetIndex = j;
                         break;
                     }
@@ -1259,6 +1351,7 @@ function parseCSV(content) {
             }
             
             entry.examples.push({
+                form,
                 text: exText,
                 trans: exTransIdx !== undefined ? (cols[exTransIdx]?.trim() || '') : '',
                 morphs,
@@ -1321,10 +1414,9 @@ function parseCSVLine(line) {
 
 let corpusData = [];
 let loadedFiles = [];
+let activeTxt = null;
+let showAutoRows = false;
 let dictionaryData = [];
-let rawTXTData = [];
-let audioUrls = {};
-let txtLayerConfigs = {};
 let csvDictionaryData = [];
 let headerImageData = '';   // Base64圧縮済み画像
 let mapEmbedUrl = '';       // Google Maps 埋め込みURL
@@ -1412,106 +1504,474 @@ function initAppearanceHandlers() {
     }
 }
 
+function readMappedItems(file) {
+    return file.blocks.map(block => ({
+        ...parseGlossedBlock(block, file.mapping),
+        _source_file: file.name,
+        _base_name: file.baseName
+    }));
+}
+
+function renderExampleCard(ex, playBtn = '') {
+    const { morphs = [], glosses = [], trans, target_index, speaker } = ex;
+    const speakerHtml = speaker ? `<span class="speaker-tag">[${escapeHtml(speaker)}]</span>` : '';
+    const transHtml = trans ? `<div class="example-trans">${escapeHtml(trans)}</div>` : '';
+    let interlinear = '';
+    for (let i = 0; i < morphs.length && i < glosses.length; i++) {
+        const m = morphs[i], g = glosses[i];
+        if (!m || m === 'XXX') continue;
+        interlinear += `<div class="gloss-unit ${i === target_index ? 'target' : ''}"><span class="morph-text">${escapeHtml(m)}</span><span class="gloss-text">${escapeHtml(g)}</span></div>`;
+    }
+    return `<div class="example"><div class="example-header">${playBtn}${speakerHtml}<div class="example-text">${escapeHtml(ex.text)}</div></div><div class="interlinear">${interlinear}</div>${transHtml}</div>`;
+}
+
+class DictionaryAudioPlayer {
+    constructor() {
+        this.tracks = new Map();
+        this.blobs = new WeakMap();
+        this.active = null;
+        this.frame = 0;
+        if (navigator.connection?.saveData) return;
+        const warm = button => {
+            if (button) this.track(button.dataset.url, button.dataset.segment === 'true');
+        };
+        if ('IntersectionObserver' in window) {
+            this.observer = new IntersectionObserver(entries => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting && entry.target === this.firstButton) {
+                        this.observer.unobserve(entry.target);
+                        warm(entry.target);
+                    }
+                }
+            });
+        }
+        document.addEventListener('focusin', event => warm(event.target.closest('.play-btn')));
+        document.addEventListener('pointerover', event => {
+            const button = event.target.closest('.play-btn');
+            if (button && event.pointerType === 'mouse') {
+                clearTimeout(this.hoverTimer);
+                this.hoverTimer = setTimeout(() => {
+                    if (button.matches(':hover') && button.isConnected) warm(button);
+                }, 100);
+            }
+        });
+    }
+
+    warmFirst(container) {
+        this.observer?.disconnect();
+        this.firstButton = container.querySelector('.play-btn');
+        if (this.firstButton) this.observer?.observe(this.firstButton);
+    }
+
+    release(audio) {
+        audio.removeAttribute('src');
+        audio.load();
+        const blob = this.blobs.get(audio);
+        if (blob) URL.revokeObjectURL(blob);
+        this.blobs.delete(audio);
+    }
+
+    track(rawUrl, segment) {
+        const url = rawUrl.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
+            const value = parseInt(hex, 16);
+            return value <= 0x10ffff ? String.fromCodePoint(value) : match;
+        });
+        let audio = this.tracks.get(url);
+        this.tracks.delete(url);
+        if (!audio || (audio.error && audio !== this.active?.audio)) {
+            if (audio) this.release(audio);
+            audio = new Audio();
+            audio.preload = segment ? 'metadata' : 'auto';
+            audio.src = url;
+        }
+        this.tracks.set(url, audio);
+        if (this.tracks.size > 3) {
+            for (const [key, old] of this.tracks) {
+                if (old === this.active?.audio) continue;
+                this.tracks.delete(key);
+                this.release(old);
+                break;
+            }
+        }
+        return audio;
+    }
+
+    stop() {
+        if (!this.active) return;
+        const { audio, button, timer, controller } = this.active;
+        this.active = null;
+        clearTimeout(timer);
+        controller?.abort();
+        cancelAnimationFrame(this.frame);
+        audio.onended = audio.onerror = audio.ontimeupdate = null;
+        audio.pause();
+        button.classList.remove('playing');
+        button.textContent = '▶';
+        button.setAttribute('aria-label', '音声を再生');
+        button.title = '音声を再生';
+    }
+
+    async loadZenodoFile(zenodoFile, current) {
+        const controller = current.controller = new AbortController();
+        current.timer = setTimeout(() => controller.abort(), 30000);
+        const [, record, filename, ext] = zenodoFile;
+        const apiPath = '/api/records/' + record + '/files/' + filename + '.' + ext + '/content';
+        const response = await fetch(new URL(apiPath, 'https://zenodo.org'), { signal: controller.signal });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const data = await response.blob();
+        if (this.active !== current) return;
+        const types = { wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4' };
+        const blob = URL.createObjectURL(data.slice(0, data.size, types[ext.toLowerCase()]));
+        this.blobs.set(current.audio, blob);
+        current.audio.src = blob;
+    }
+
+    async play(url, start, end, button) {
+        const same = this.active?.button === button;
+        this.stop();
+        if (same) return;
+        const audio = this.track(url, Boolean(start || end));
+        const current = this.active = { audio, button };
+        button.classList.add('playing');
+        button.textContent = '⏳';
+        button.title = '読み込み中（クリックで中止）';
+        button.setAttribute('aria-label', button.title);
+        const header = button.closest('.example-header');
+        header?.parentElement.querySelector('.audio-error')?.remove();
+        const source = new URL(audio.src, document.baseURI);
+        const zenodoFile = source.origin === 'https://zenodo.org' &&
+            /^\/(?:api\/)?records\/(\d+)\/files\/(.+)\.(wav|mp3|ogg|flac|m4a)(?:\/content)?$/i.exec(source.pathname);
+        const fail = (message) => {
+            if (this.active !== current) return;
+            this.stop();
+            button.textContent = '↻';
+            button.title = message + ' クリックで再試行';
+            button.setAttribute('aria-label', button.title);
+            if (header) {
+                const note = document.createElement('div');
+                note.className = 'audio-error';
+                note.setAttribute('role', 'status');
+                note.textContent = message + ' ';
+                if (zenodoFile) {
+                    const link = document.createElement('a');
+                    link.href = 'https://zenodo.org/records/' + zenodoFile[1];
+                    link.textContent = 'Zenodoで録音を確認';
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    note.append(link);
+                }
+                header.after(note);
+            }
+        };
+        const checkEnd = () => {
+            if (this.active === current && audio.currentTime >= end) this.stop();
+        };
+        // 再生開始後のエラーも、用例の横に表示する。
+        const onMediaError = () => fail('音声を再生できませんでした。');
+        const startPlayback = async () => {
+            audio.currentTime = start;
+            await audio.play();
+        };
+        try {
+            // 長時間応答しない場合も、直接再生からファイル取得へ切り替える。
+            if (zenodoFile) {
+                current.timer = setTimeout(() => {
+                    if (this.active === current) audio.pause();
+                }, 8000);
+            }
+            try {
+                await startPlayback();
+            } catch (error) {
+                if (this.active !== current) return;
+                if (!zenodoFile || error.name === 'NotAllowedError') throw error;
+                clearTimeout(current.timer);
+                button.title = 'Zenodoから音声を読み込み中（クリックで中止）';
+                button.setAttribute('aria-label', button.title);
+                await this.loadZenodoFile(zenodoFile, current);
+                if (this.active !== current) return;
+                await startPlayback();
+            }
+            clearTimeout(current.timer);
+            if (this.active !== current) return;
+            audio.onended = () => this.stop();
+            audio.onerror = onMediaError;
+            button.textContent = '⏹';
+            button.title = '音声を停止';
+            button.setAttribute('aria-label', button.title);
+            if (end > start) {
+                audio.ontimeupdate = checkEnd;
+                const tick = () => {
+                    checkEnd();
+                    if (this.active === current) this.frame = requestAnimationFrame(tick);
+                };
+                tick();
+            }
+        } catch (error) {
+            const reason = error.name === 'NotAllowedError' ? 'ブラウザが音声の再生を許可していません。' :
+                error.name === 'AbortError' ? '音声の読み込みがタイムアウトしました。' :
+                error.message.startsWith('HTTP ') ? '音声の取得に失敗しました（' + error.message + '）。' :
+                '音声を読み込めませんでした。';
+            fail(reason);
+        }
+    }
+}
+
+function getPosClass(pos) { const known = ['V','N','AUX','ADJ','ADV','PRN','CONJ','CP','ISP','SFP','INTJ','VAFX','NAFX','FN','PN','NUM','CLF','CJP','LP']; return known.includes(pos) ? 'pos-'+pos : 'pos-default'; }
+function highlightText(text, query) {
+    if (!text || !query) return escapeHtml(text);
+    const i = text.toLowerCase().indexOf(query.toLowerCase());
+    if (i < 0) return escapeHtml(text);
+    return escapeHtml(text.slice(0, i)) + '<span class="highlight">' + escapeHtml(text.slice(i, i + query.length)) + '</span>' + escapeHtml(text.slice(i + query.length));
+}
+
+function renderExample(ex) {
+    const url = escapeHtml(ex.audio_file).replace(/"/g, '&quot;');
+    const button = ex.audio_file ? `<button class="play-btn" aria-label="音声を再生" title="音声を再生" data-url="${url}" data-segment="${Boolean(Number(ex.start_time) || Number(ex.end_time))}" onclick="audioPlayer.play(this.dataset.url, ${Number(ex.start_time) || 0}, ${Number(ex.end_time) || 0}, this)">▶</button>` : '';
+    return renderExampleCard(ex, button);
+}
+
+function normalizeMorph(text) {
+    if (!text) return '';
+    return text.replace(/^'+/, '').replace(/[.,]/g, '').toLowerCase();
+}
+
+function renderAllomorph(allo, headwords) {
+    const label = escapeHtml(allo);
+    if (headwords.has(normalizeMorph(allo))) {
+        return `<span class="allomorph-item allomorph-link" data-form="${label.replace(/"/g, '&quot;')}" onclick="searchAllomorph(this.dataset.form)">🔗 ${label}</span>`;
+    }
+    return `<span class="allomorph-item">${label}</span>`;
+}
+
+function showExampleForm(select, entry) {
+    const section = select.closest('.examples-section');
+    const examples = select.selectedIndex === 0 ? entry.examples : entry.examples.filter(ex => exampleForm(ex) === select.value);
+    if (section.contains(audioPlayer.active?.button || null)) audioPlayer.stop();
+    section.querySelector('.example-list').innerHTML = examples.map(renderExample).join('');
+    audioPlayer.warmFirst(section);
+}
+
+function renderEntry(item, index, headwords, q = '', matchesQuery = () => false) {
+    const posClass = getPosClass(item.pos), indexHtml = item.morph_index ? `<span class="morph-index">${escapeHtml(item.morph_index)}</span>` : '';
+    let allomorphsHtml = item.allomorphs?.length ? `<div class="allomorphs">${item.allomorphs.map(a => renderAllomorph(a, headwords)).join('')}</div>` : '';
+    const formsHtml = (item.phoneme || item.ipa)
+        ? `<div class="entry-header-forms">${item.phoneme ? `<span class="phoneme">${escapeHtml(item.phoneme)}</span>` : ''}${item.ipa ? `<span class="ipa">[${escapeHtml(item.ipa)}]</span>` : ''}</div>`
+        : '';
+    let examplesHtml = '';
+    if (item.examples?.length) {
+        const tc = item.examples.filter(e => e.trans).length, ac = item.examples.filter(e => e.audio_file).length;
+        let formFilter = '';
+        let visible = item.examples;
+        if (item.allomorphs?.length) {
+            const groups = groupExamplesByForm(item.examples);
+            const forms = new Set([item.morph, ...item.allomorphs, ...groups.keys()]);
+            const options = [new Option('すべて（' + item.examples.length + '件）', '')];
+            for (const form of forms) {
+                const examples = groups.get(form) || [];
+                const option = new Option((form || '語形不明') + '（' + examples.length + '件）', form);
+                if (form && item.allomorphs.includes(form) && matchesQuery(form)) {
+                    option.defaultSelected = true;
+                    visible = examples;
+                }
+                options.push(option);
+            }
+            formFilter = '<label>用例の語形 <select onchange="filterExampleForm(this)">' + options.map(o => o.outerHTML).join('') + '</select></label>';
+        }
+        examplesHtml = `<div class="examples-section" data-entry="${index}"><div class="examples-title">📖 用例 ${item.examples.length}件${tc ? `（和訳${tc}件）` : ''}${ac ? ` 🔊${ac}件` : ''}</div>${formFilter}<div class="example-list">${visible.map(renderExample).join('')}</div></div>`;
+    }
+    return `<div class="entry">
+        <div class="entry-header">
+            <div class="entry-header-top">
+                <span class="morph">${highlightText(item.morph, q)}${indexHtml}</span>
+                <span class="pos-badge ${posClass}">${escapeHtml(item.pos || '?')}</span>
+            </div>
+            ${formsHtml}
+            <div class="gloss-main">${highlightText(item.gloss, q)}</div>
+        </div>
+        ${allomorphsHtml}${examplesHtml}
+    </div>`;
+}
+
+const txtRowRoles = [
+    ['', '使わない'], ['text0+text', '原文と形態素'], ['text0', '用例の原文'],
+    ['text', '形態素（見出し語）'], ['gloss', 'グロス'], ['pos', '品詞（見出し横）'], ['trans', '自由訳']
+];
+
+// 手動タブでは層の名称ではなく、実際の表示場所を選ぶ。
+const manualDestinations = {
+    '': '表示しない',
+    'text0+text': '見出し語・形態素・用例原文',
+    text0: '用例の原文',
+    text: '見出し語・用例の形態素',
+    gloss: '見出しの意味・逐語グロス',
+    pos: '見出し横の品詞ラベル',
+    trans: '用例の下の自由訳'
+};
+
+function validateTxtMapping(mapping) {
+    if (mapping.text === null) return '形態素に使う行を選んでください。';
+    if (mapping.gloss === null) return 'グロスに使う行を選んでください。';
+    return '';
+}
+
 function updateTxtLayerConfigList() {
     const container = document.getElementById('txtLayerConfigList');
-    const txtFiles = rawTXTData;
-    
-    if (txtFiles.length === 0) {
-        document.getElementById('txtLayerSection').style.display = 'none';
-        return;
+    const files = loadedFiles.filter(file => file.type === 'txt');
+    document.getElementById('txtLayerSection').hidden = !files.length;
+    container.replaceChildren();
+    container.scrollTop = 0;
+    if (!files.includes(activeTxt)) activeTxt = files.at(-1) || null;
+    const picker = document.getElementById('activeTxt');
+    picker.replaceChildren(...files.map((file, i) => new Option(file.name, i)));
+    picker.selectedIndex = files.indexOf(activeTxt);
+    document.getElementById('txtFilePicker').hidden = files.length < 2;
+    picker.onchange = () => {
+        activeTxt = files[picker.selectedIndex];
+        updateTxtLayerConfigList();
+        updatePreviewChoices();
+        renderEntryPreview();
+    };
+    if (!activeTxt) return;
+    const file = activeTxt;
+    const panel = document.createElement('fieldset');
+    panel.className = 'txt-mapping';
+    const legend = document.createElement('legend');
+    legend.textContent = file.name;
+    const tabs = document.createElement('div');
+    tabs.className = 'mapping-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', file.name + 'の読み込み方式');
+    const content = document.createElement('div');
+    content.id = 'mapping-panel';
+    content.setAttribute('role', 'tabpanel');
+    panel.append(legend, tabs, content);
+    container.append(panel);
+
+    function applyMapping() {
+        file.mapping = file.manual ? file.manualMapping : file.preset.mapping;
+        file.items = validateTxtMapping(file.mapping) ? [] : readMappedItems(file);
+        rebuildDictionary();
+        draw();
     }
-    
-    document.getElementById('txtLayerSection').style.display = 'block';
-    
-    const layerOptions = ['text0', 'text', 'gloss', 'pos', 'trans'];
-    
-    container.innerHTML = txtFiles.map(({filename, content}) => {
-        const config = txtLayerConfigs[filename] || getDefaultLayerConfig(detectTxtLineCount(content));
-        txtLayerConfigs[filename] = config;
-        
-        // サンプル行を取得（最初の文の各行）
-        const sampleLines = getSampleLines(content, config.lineCount);
-        
-        // 各行の設定UI
-        const rowsHtml = [];
-        for (let i = 0; i < config.lineCount; i++) {
-            const currentLayer = config.layers[i] || 'text';
-            const sampleText = sampleLines[i] || '';
-            const truncatedSample = sampleText.length > 50 ? sampleText.substring(0, 50) + '...' : sampleText;
-            
-            const optionsHtml = layerOptions.map(opt => 
-                `<option value="${opt}"${opt === currentLayer ? ' selected' : ''}>${opt}</option>`
-            ).join('');
-            
-            rowsHtml.push(`
-                <div class="txt-layer-row">
-                    <span class="txt-layer-num">${i + 1}行目:</span>
-                    <select class="txt-layer-select" data-file="${filename}" data-row="${i}">
-                        ${optionsHtml}
-                    </select>
-                    <span class="txt-layer-sample">${escapeHtml(truncatedSample)}</span>
-                </div>
-            `);
-        }
-        
-        return `
-            <div class="txt-layer-config-item">
-                <div class="txt-layer-header">
-                    <strong>${filename}</strong>
-                    <span class="tier-config-count" id="txt-count-${filename.replace(/[^a-zA-Z0-9]/g, '_')}">0文</span>
-                </div>
-                <div class="txt-layer-rows">${rowsHtml.join('')}</div>
-            </div>
-        `;
-    }).join('');
-    
-    // スタイル追加
-    if (!document.getElementById('txtLayerStyles')) {
-        const style = document.createElement('style');
-        style.id = 'txtLayerStyles';
-        style.textContent = `
-            .txt-layer-config-item { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 10px; }
-            .txt-layer-header { display: flex; justify-content: space-between; margin-bottom: 10px; }
-            .txt-layer-rows { display: flex; flex-direction: column; gap: 8px; }
-            .txt-layer-row { display: flex; align-items: center; gap: 10px; }
-            .txt-layer-num { font-weight: bold; color: #3949ab; min-width: 60px; }
-            .txt-layer-select { padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
-            .txt-layer-sample { font-size: 12px; color: #666; font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 400px; }
-        `;
-        document.head.appendChild(style);
-    }
-    
-    // イベントリスナー追加
-    container.querySelectorAll('.txt-layer-select').forEach(select => {
-        select.onchange = (e) => {
-            const file = e.target.dataset.file;
-            const row = parseInt(e.target.dataset.row);
-            if (!txtLayerConfigs[file]) txtLayerConfigs[file] = getDefaultLayerConfig(4);
-            txtLayerConfigs[file].layers[row] = e.target.value;
+
+    for (const [manual, title] of [[false, 'オート'], [true, 'マニュアル設定']]) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.textContent = title;
+        tab.id = content.id + (manual ? '-manual' : '-auto');
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', content.id);
+        tab.onclick = () => {
+            if (file.manual === manual) return;
+            file.manual = manual;
+            applyMapping();
         };
-    });
-}
+        tab.onkeydown = event => {
+            const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : Number(!manual);
+            tabs.children[target].focus();
+            tabs.children[target].click();
+        };
+        tabs.append(tab);
+    }
 
-function getSampleLines(content, lineCount) {
-    const lines = content.split(/\r?\n/);
-    const result = [];
-    let inBlock = false;
-    
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        const idMatch = line.match(/^\((\d+)\)$/);
-        if (idMatch) {
-            if (result.length > 0) break; // 最初のブロックのみ
-            inBlock = true;
-        } else if (line && inBlock) {
-            result.push(line);
-            if (result.length >= lineCount) break;
+    function draw() {
+        const mode = Number(file.manual);
+        Array.from(tabs.children).forEach((tab, i) => {
+            tab.setAttribute('aria-selected', String(i === mode));
+            tab.tabIndex = i === mode ? 0 : -1;
+        });
+        content.setAttribute('aria-labelledby', tabs.children[mode].id);
+        content.replaceChildren();
+        if (file.manual) {
+            const table = document.createElement('table');
+            table.className = 'manual-map';
+            table.innerHTML = '<caption></caption><thead><tr><th scope="col">入力TXTの層</th><td class="direction" aria-hidden="true">→</td><th scope="col">辞書での表示場所</th></tr></thead><tbody></tbody>';
+            content.append(table);
+            const instruction = document.createElement('p');
+            instruction.textContent = '左の行を選ぶと、辞書の表示例で対応する場所に枠が付きます。';
+            content.append(instruction);
+            file.mappingRow ??= 0;
+            file.blocks[file.sampleIndex].lines.forEach((_, row) => {
+                const tr = table.tBodies[0].insertRow();
+                const source = document.createElement('th');
+                source.scope = 'row';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'manual-source';
+                button.innerHTML = `<small>${row + 1}行目</small><code></code>`;
+                button.onclick = () => {
+                    file.mappingRow = row;
+                    updateManualPreview();
+                };
+                source.append(button);
+                tr.append(source);
+                const arrow = tr.insertCell();
+                arrow.className = 'direction';
+                arrow.setAttribute('aria-hidden', 'true');
+                arrow.textContent = '→';
+                const select = document.createElement('select');
+                select.setAttribute('aria-label', (row + 1) + '行目の用途');
+                for (const [value, title] of Object.entries(manualDestinations)) select.add(new Option(title, value));
+                select.value = Object.keys(file.mapping).filter(key => file.mapping[key] === row).join('+');
+                select.onfocus = () => { file.mappingRow = row; updateManualPreview(); };
+                select.onchange = () => {
+                    file.mappingRow = row;
+                    const roles = select.value.split('+');
+                    for (const key of Object.keys(file.manualMapping)) {
+                        if (roles.includes(key)) file.manualMapping[key] = row;
+                        else if (file.manualMapping[key] === row) file.manualMapping[key] = null;
+                    }
+                    applyMapping();
+                    content.querySelectorAll('select')[row].focus();
+                };
+                tr.insertCell().append(select);
+            });
+            updateManualPreview();
+        } else {
+            const info = document.createElement('p');
+            info.textContent = file.preset.lineCount <= 5 ? `${file.preset.lineCount}行形式のプリセットで読み込みました。` : `${file.preset.lineCount}行形式に基本配置を仮適用しました。必要に応じてマニュアル設定で変更できます。`;
+            content.append(info);
+            const sampleBlock = file.blocks[file.sampleIndex];
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            details.open = showAutoRows;
+            details.ontoggle = () => { if (details.isConnected) showAutoRows = details.open; };
+            summary.textContent = `自動配置を確認（文 ${sampleBlock.id}）`;
+            details.append(summary);
+            sampleBlock.lines.forEach((line, row) => {
+                const roles = Object.keys(file.mapping).filter(key => file.mapping[key] === row).join('+');
+                const role = txtRowRoles.find(([value]) => value === roles)[1];
+                const result = document.createElement('p');
+                result.className = 'auto-row';
+                result.textContent = `${row + 1}行目　${line} → ${role}`;
+                details.append(result);
+            });
+            content.append(details);
+        }
+        const missing = validateTxtMapping(file.mapping);
+        if (missing) {
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            message.textContent = missing;
+            content.append(message);
+        } else {
+            const unmatched = file.items.filter(item => item._alignmentMismatch);
+            if (unmatched.length) {
+                const details = document.createElement('details');
+                const summary = document.createElement('summary');
+                summary.textContent = `区切りがそろわない文（${unmatched.length}件）`;
+                details.append(summary, unmatched.map(item => `(${item._sentence_id})`).join('、'));
+                content.append(details);
+            }
         }
     }
-    return result;
+    draw();
 }
 
-async function fetchZenodoFiles(recordUrl, fileName) {
+async function fetchZenodoFiles(recordUrl) {
     // ZenodoのレコードURLからレコードIDを抽出
     // 例: https://zenodo.org/records/16675643 → 16675643
     const match = recordUrl.match(/zenodo\.org\/records\/(\d+)/);
@@ -1577,8 +2037,8 @@ async function fetchZenodoFiles(recordUrl, fileName) {
     // text_やfullなどの全体音声ファイルは除外
     const individualFiles = audioFiles.filter(f => {
         const filename = f.key;
-        // 数字3桁_で始まるファイルは個別音声
-        if (/^\d{3}_/.test(filename)) {
+        // 文番号と区切り記号で始まるファイルは個別音声
+        if (/^\d+[_.-]/.test(filename)) {
             return true;
         }
         // text_で始まる、または "full" を含むファイルは除外
@@ -1592,13 +2052,50 @@ async function fetchZenodoFiles(recordUrl, fileName) {
         return true;
     });
     
-    // ファイル名でソート（001_, 002_などの番号順）
+    if (!individualFiles.length) throw new Error('文ごとの音声ファイルが見つかりません');
     individualFiles.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
-    
-    // ダウンロードURLを生成
-    const urls = individualFiles.map(f => f.links.self + '?download=1');
-    
-    return urls;
+    return individualFiles.map(f => {
+        const url = new URL(f.links.content || f.links.self);
+        url.searchParams.set('download', '1');
+        return { url: url.href, filename: f.key };
+    });
+}
+
+function indexSentenceAudio(text, filenames = []) {
+    const entries = [];
+    text.split(/\r?\n/).forEach((raw, index) => {
+        const value = raw.trim();
+        if (!/^https?:\/\//i.test(value)) return;
+        try {
+            const url = new URL(value);
+            const path = url.pathname.replace(/\/content\/?$/, '');
+            const filename = filenames[index] || decodeURIComponent(path.split('/').pop());
+            const match = /^(\d+)[_.-]/.exec(filename.split('/').pop());
+            entries.push({ url: value, line: index + 1, number: match ? Number(match[1]) : null });
+        } catch { /* 入力途中のURLは読み飛ばす。 */ }
+    });
+    const numbered = entries.some(e => e.number !== null);
+    const bySentence = new Map();
+    const duplicates = new Set();
+    let unnumbered = 0;
+    for (const entry of entries) {
+        const id = numbered ? entry.number : entry.line;
+        if (id === null) { unnumbered++; continue; }
+        if (bySentence.has(id) && bySentence.get(id) !== entry.url) duplicates.add(id);
+        bySentence.set(id, entry.url);
+    }
+    for (const id of duplicates) bySentence.delete(id);
+    return { text, bySentence, numbered, unnumbered, duplicates, count: entries.length };
+}
+
+function audioSummary(file) {
+    const list = file.audioList;
+    if (!list?.count) return 'ZenodoレコードURLを入力するか、音声URLリストを貼り付けてください';
+    const matched = file.blocks.filter(b => list.bySentence.has(b.id)).length;
+    let summary = `${list.numbered ? 'ファイル名の番号' : 'URLの行番号'}で照合：${file.count}文中${matched}文に音声`;
+    if (list.unnumbered) summary += `（番号なしの${list.unnumbered}件は未使用）`;
+    if (list.duplicates.size) summary += `（複数のURLがある文番号 ${[...list.duplicates].join('、')} は未割り当て）`;
+    return summary;
 }
 
 function updateAudioUrlList() {
@@ -1612,92 +2109,78 @@ function updateAudioUrlList() {
     
     document.getElementById('audioSection').style.display = 'block';
     
-    container.innerHTML = txtFiles.map(f => {
-        const urls = audioUrls[f.name] || [];
-        const urlText = urls.join('\n');
-        const urlCount = urls.length;
-        
-        return `
-            <div class="audio-url-item" data-file="${f.name}">
-                <label><strong>${f.name}</strong> (${f.count}文)</label>
-                <div class="zenodo-input-row">
-                    <input type="text" 
-                           class="zenodo-input" 
-                           data-file="${f.name}"
-                           placeholder="ZenodoレコードURL（例: https://zenodo.org/records/16675643）">
-                    <button class="zenodo-btn" data-file="${f.name}">📥 取得</button>
-                </div>
-                <div class="zenodo-status" data-file="${f.name}"></div>
-                <textarea 
-                    class="audio-url-textarea" 
-                    data-file="${f.name}"
-                    placeholder="または直接URLリストを貼り付け..."
-                >${urlText}</textarea>
-                <div class="url-count ${urlCount > 0 ? 'has-urls' : ''}" data-file="${f.name}">
-                    ${urlCount > 0 ? `✅ ${urlCount}件のURL` : '📋 ZenodoレコードURLを入力するか、URLリストを貼り付けてください'}
-                </div>
+    container.innerHTML = txtFiles.map(f => `
+        <div class="audio-url-item">
+            <label><strong>${escapeHtml(f.name)}</strong> (${f.count}文)</label>
+            <div class="zenodo-input-row">
+                <input type="text" class="zenodo-input" placeholder="ZenodoレコードURL（例: https://zenodo.org/records/16675643）">
+                <button class="zenodo-btn">📥 取得</button>
             </div>
-        `;
-    }).join('');
-    
-    // イベントリスナー: テキストエリアの変更を監視
-    container.querySelectorAll('.audio-url-textarea').forEach(textarea => {
-        textarea.oninput = (e) => {
-            const fileName = e.target.dataset.file;
-            const text = e.target.value;
-            const urls = text.trim().split('\n').map(u => u.trim()).filter(u => u && u.startsWith('http'));
-            
-            audioUrls[fileName] = urls;
-            
-            const countEl = container.querySelector(`.url-count[data-file="${fileName}"]`);
-            if (countEl) {
-                countEl.textContent = urls.length > 0 ? `✅ ${urls.length}件のURL` : '📋 ZenodoレコードURLを入力するか、URLリストを貼り付けてください';
-                countEl.className = 'url-count' + (urls.length > 0 ? ' has-urls' : '');
-            }
+            <div class="zenodo-status"></div>
+            <textarea class="audio-url-textarea" placeholder="または直接URLリストを貼り付け..."></textarea>
+            <div class="url-count"></div>
+        </div>`).join('');
+
+    Array.from(container.children).forEach((panel, index) => {
+        const file = txtFiles[index];
+        const input = panel.querySelector('.zenodo-input');
+        const button = panel.querySelector('.zenodo-btn');
+        const textarea = panel.querySelector('textarea');
+        const count = panel.querySelector('.url-count');
+        const status = panel.querySelector('.zenodo-status');
+        textarea.value = file.audioList?.text || '';
+        input.value = file.recordUrl || '';
+        function resetRequest() {
+            file.audioRequest = null;
+            file.audioError = '';
+            button.disabled = false;
+            button.textContent = '📥 取得';
+            status.textContent = '';
+        }
+        button.disabled = Boolean(file.audioRequest);
+        button.textContent = button.disabled ? '⏳ 取得中...' : '📥 取得';
+        status.className = 'zenodo-status error';
+        status.textContent = file.audioError || '';
+        input.oninput = () => {
+            file.recordUrl = input.value;
+            resetRequest();
         };
-    });
-    
-    // イベントリスナー: Zenodo取得ボタン
-    container.querySelectorAll('.zenodo-btn').forEach(btn => {
-        btn.onclick = async (e) => {
-            const fileName = e.target.dataset.file;
-            const input = container.querySelector(`.zenodo-input[data-file="${fileName}"]`);
-            const textarea = container.querySelector(`.audio-url-textarea[data-file="${fileName}"]`);
-            const status = container.querySelector(`.zenodo-status[data-file="${fileName}"]`);
-            const countEl = container.querySelector(`.url-count[data-file="${fileName}"]`);
-            
-            const recordUrl = input.value.trim();
-            if (!recordUrl) {
-                status.textContent = '❌ ZenodoレコードURLを入力してください';
-                status.className = 'zenodo-status error';
-                return;
-            }
-            
-            // ボタンを無効化
-            btn.disabled = true;
-            btn.textContent = '⏳ 取得中...';
-            status.textContent = 'Zenodo APIに接続中...';
-            status.className = 'zenodo-status';
-            
+        function showCount() {
+            count.textContent = audioSummary(file);
+            count.classList.toggle('has-urls', Boolean(file.audioList?.count));
+        }
+        showCount();
+        textarea.oninput = () => {
+            resetRequest();
+            file.audioList = indexSentenceAudio(textarea.value);
+            showCount();
+            updateExampleControls();
+        };
+        button.onclick = async () => {
+            if (!input.value.trim()) { input.focus(); return; }
+            const request = Symbol();
+            file.audioRequest = request;
+            file.audioError = '';
+            button.disabled = true;
+            button.textContent = '⏳ 取得中...';
+            status.textContent = '';
             try {
-                const urls = await fetchZenodoFiles(recordUrl, fileName);
-                
-                // テキストエリアに設定
-                textarea.value = urls.join('\n');
-                audioUrls[fileName] = urls;
-                
-                status.textContent = `✅ ${urls.length}件の音声ファイルを取得しました`;
-                status.className = 'zenodo-status success';
-                
-                countEl.textContent = `✅ ${urls.length}件のURL`;
-                countEl.className = 'url-count has-urls';
-                
-            } catch (err) {
-                status.textContent = '❌ ' + err.message;
-                status.className = 'zenodo-status error';
+                const tracks = await fetchZenodoFiles(input.value.trim());
+                if (file.audioRequest !== request || !loadedFiles.includes(file)) return;
+                textarea.value = tracks.map(track => track.url).join('\n');
+                file.audioList = indexSentenceAudio(textarea.value, tracks.map(track => track.filename));
+                showCount();
+                updateExampleControls();
+            } catch (error) {
+                if (file.audioRequest !== request) return;
+                file.audioError = status.textContent = '❌ ' + error.message;
             } finally {
-                btn.disabled = false;
-                btn.textContent = '📥 取得';
+                if (file.audioRequest === request) {
+                    file.audioRequest = null;
+                    button.disabled = false;
+                    button.textContent = '📥 取得';
+                    if (!panel.isConnected && loadedFiles.includes(file)) updateAudioUrlList();
+                }
             }
         };
     });
@@ -1740,32 +2223,19 @@ function handleFile(file, content) {
     } else if (filename.toLowerCase().endsWith('.txt')) {
         // テキストファイル（グロス付きテキスト形式）のパース
         try {
-            // 生データを保存
-            rawTXTData.push({ filename, content });
-            
-            // 行数を検出してデフォルトの層設定を作成
-            if (!txtLayerConfigs[filename]) {
-                const lineCount = detectTxtLineCount(content);
-                txtLayerConfigs[filename] = getDefaultLayerConfig(lineCount);
-                console.log(`Auto-detected layer config for ${filename}:`, txtLayerConfigs[filename]);
-            }
-            
-            // 層設定に基づいてパース
-            const layerConfig = txtLayerConfigs[filename];
-            const result = parseGlossedText(content, layerConfig);
-            
-            if (result.length > 0) {
-                const baseName = filename.replace(/\.txt$/i, '');
-                for (const item of result) {
-                    item._base_name = baseName;
-                    item._source_file = filename;
-                    corpusData.push(item);
+            const blocks = readTxtBlocks(content);
+            if (blocks.length) {
+                const sampleIndex = blocks.reduce((best, block, i) => block.lines.length > blocks[best].lines.length ? i : best, 0);
+                const preset = detectTxtPreset(blocks);
+                let name = filename;
+                for (let copy = 2; loadedFiles.some(f => f.type === 'txt' && f.name === name); copy++) {
+                    name = filename.replace(/\.txt$/i, match => ` (${copy})${match}`);
                 }
-                loadedFiles.push({ name: filename, count: result.length, baseName, type: 'txt' });
-                console.log(`Loaded TXT: ${filename} (${result.length} sentences)`);
-                if (result.length > 0) {
-                    console.log('Sample:', result[0]);
-                }
+                const source = { name, count: blocks.length, baseName: filename.replace(/\.txt$/i, ''),
+                    type: 'txt', blocks, sampleIndex, preset, manual: false, manualMapping: { ...preset.mapping }, mapping: preset.mapping };
+                source.items = readMappedItems(source);
+                loadedFiles.push(source);
+                activeTxt = source;
             } else {
                 alert(`テキストファイルに文が見つかりません: ${filename}`);
             }
@@ -1781,7 +2251,7 @@ function handleFile(file, content) {
                 throw new Error('JSONのトップレベルは配列である必要があります');
             }
             const baseName = filename.replace(/\.json$/i, '');
-            let count = 0;
+            const items = [];
             for (const item of data) {
                 if (!item.morphs && !item.gloss) continue;
                 // corpusData形式に変換（JSON構造はほぼそのまま使える）
@@ -1798,12 +2268,10 @@ function handleFile(file, content) {
                     _base_name: baseName,
                     _source_file: filename,
                 };
-                corpusData.push(corpusItem);
-                count++;
+                items.push(corpusItem);
             }
-            if (count > 0) {
-                loadedFiles.push({ name: filename, count, baseName, type: 'json' });
-                console.log(`Loaded JSON: ${filename} (${count} sentences)`);
+            if (items.length > 0) {
+                loadedFiles.push({ name: filename, count: items.length, baseName, type: 'json', items });
             } else {
                 alert(`JSONに有効な文が見つかりません: ${filename}`);
             }
@@ -1816,48 +2284,6 @@ function handleFile(file, content) {
     }
     
     updateUI();
-}
-
-function reloadWithTxtLayerConfig() {
-    // TXTファイルのみを再パース
-    // CSVデータは保持
-    const csvLoadedFiles = loadedFiles.filter(f => f.type === 'csv');
-    
-    // データをリセット
-    corpusData = [];
-    loadedFiles = [...csvLoadedFiles];
-    
-    console.log('Reloading TXT with layer configs:', JSON.stringify(txtLayerConfigs));
-    
-    // 保存したTXTデータを再パース
-    for (const { filename, content } of rawTXTData) {
-        const layerConfig = txtLayerConfigs[filename] || getDefaultLayerConfig(detectTxtLineCount(content));
-        const result = parseGlossedText(content, layerConfig);
-        const baseName = filename.replace(/\.txt$/i, '');
-        
-        console.log(`Re-parsed ${filename}: ${result.length} sentences with config:`, layerConfig);
-        
-        for (const item of result) {
-            item._base_name = baseName;
-            item._source_file = filename;
-            corpusData.push(item);
-        }
-        
-        loadedFiles.push({ name: filename, count: result.length, baseName, type: 'txt' });
-    }
-    
-    updateUI();
-    
-    // カウント表示を更新
-    for (const f of loadedFiles) {
-        if (f.type === 'txt') {
-            const countEl = document.getElementById(`txt-count-${f.name.replace(/[^a-zA-Z0-9]/g, '_')}`);
-            if (countEl) {
-                countEl.textContent = `${f.count}文`;
-                countEl.className = f.count > 0 ? 'tier-config-count' : 'tier-config-count zero';
-            }
-        }
-    }
 }
 
 function updateUI() {
@@ -1877,7 +2303,11 @@ function updateUI() {
     // Update audio URL list
     updateAudioUrlList();
     
-    // Build dictionary
+    rebuildDictionary();
+}
+
+function rebuildDictionary() {
+    corpusData = loadedFiles.flatMap(file => file.items || []);
     const hasCorpus = corpusData.length > 0;
     const hasCSV = csvDictionaryData.length > 0;
     
@@ -1885,7 +2315,7 @@ function updateUI() {
         // コーパスから辞書を構築
         let builtDict = [];
         if (hasCorpus) {
-            const builder = new DictionaryBuilder(3);
+            const builder = new DictionaryBuilder();
             builtDict = builder.build(corpusData);
         }
         
@@ -1898,7 +2328,7 @@ function updateUI() {
         
         const totalSentences = corpusData.length + csvDictionaryData.reduce((sum, e) => sum + (e.examples?.length || 0), 0);
         
-        document.getElementById('statsBox').style.display = 'block';
+        document.getElementById('statsBox').style.display = '';
         document.getElementById('statFiles').textContent = loadedFiles.length;
         document.getElementById('statSentences').textContent = totalSentences;
         document.getElementById('statEntries').textContent = dictionaryData.length;
@@ -1908,6 +2338,52 @@ function updateUI() {
         document.getElementById('btnGenerate').disabled = true;
         dictionaryData = [];
     }
+    if (loadedFiles.some(f => f.type === 'txt' && validateTxtMapping(f.mapping))) {
+        document.getElementById('btnGenerate').disabled = true;
+    }
+    updatePreviewChoices();
+    updateExampleRange();
+}
+
+function exampleForm(ex) {
+    return (ex.morphs?.[ex.target_index] || ex.form || '').replace(/[.,]/g, '');
+}
+
+function groupExamplesByForm(examples) {
+    const groups = new Map();
+    for (const ex of examples) {
+        const form = exampleForm(ex);
+        if (!groups.has(form)) groups.set(form, []);
+        groups.get(form).push(ex);
+    }
+    return groups;
+}
+
+function updateExampleRange() {
+    const perForm = document.getElementById('exampleUnit').value === 'form';
+    let maximum = 0;
+    for (const entry of dictionaryData) {
+        if (perForm) {
+            for (const group of groupExamplesByForm(entry.examples).values()) maximum = Math.max(maximum, group.length);
+        } else {
+            maximum = Math.max(maximum, entry.examples.length);
+        }
+    }
+    const mode = document.getElementById('exampleLimit');
+    const count = document.getElementById('exampleCount');
+    mode.querySelector('[value="custom"]').disabled = maximum === 0;
+    if (!maximum) mode.value = 'all';
+    count.max = maximum;
+    count.value = Math.max(1, Math.min(maximum, Math.floor(count.valueAsNumber) || 1));
+    document.getElementById('exampleRange').textContent = maximum
+        ? `選択範囲：1〜${maximum}件` : (dictionaryData.length ? '用例は0件です' : '');
+    updateExampleControls();
+}
+
+// CSVに保存される用例情報を使い、同じ文面でも形態素位置・話者・録音が異なる用例は区別する。
+function exampleKey(ex) {
+    return JSON.stringify([ex.text, ex.trans || '', ex.morphs || [], ex.glosses || [],
+        ex.target_index ?? null, exampleForm(ex), ex.speaker || '', ex.audio_file || '', ex.start_time ?? null, ex.end_time ?? null]);
 }
 
 function mergeDictionaries(dict1, dict2) {
@@ -1916,7 +2392,7 @@ function mergeDictionaries(dict1, dict2) {
     // dict1を追加
     for (const entry of dict1) {
         const key = `${entry.morph}|${entry.pos}|${entry.gloss}`;
-        merged.set(key, { ...entry });
+        merged.set(key, { ...entry, examples: [...(entry.examples || [])] });
     }
     
     // dict2を追加（既存エントリは用例をマージ）
@@ -1930,16 +2406,20 @@ function mergeDictionaries(dict1, dict2) {
             // 異形態をマージ
             const allAllomorphs = new Set([...(existing.allomorphs || []), ...(entry.allomorphs || [])]);
             existing.allomorphs = [...allAllomorphs].sort();
-            // 用例をマージ（重複を避けて最大3件）
-            const existingTexts = new Set((existing.examples || []).map(e => e.text));
-            for (const ex of (entry.examples || [])) {
-                if (!existingTexts.has(ex.text) && (existing.examples || []).length < 3) {
-                    existing.examples = existing.examples || [];
-                    existing.examples.push(ex);
-                }
+            // 複数ファイルに含まれる同一用例を照合し、各ファイル内の反復回数は保つ。
+            const counts = new Map();
+            for (const ex of existing.examples) {
+                const id = exampleKey(ex);
+                counts.set(id, (counts.get(id) || 0) + 1);
+            }
+            for (const ex of entry.examples || []) {
+                const id = exampleKey(ex);
+                const remaining = counts.get(id) || 0;
+                if (remaining > 0) counts.set(id, remaining - 1);
+                else existing.examples.push(ex);
             }
         } else {
-            merged.set(key, { ...entry });
+            merged.set(key, { ...entry, examples: [...(entry.examples || [])] });
         }
     }
     
@@ -1956,15 +2436,8 @@ function removeFile(index) {
     if (file.type === 'csv') {
         // CSVファイルの場合、該当するエントリを削除
         csvDictionaryData = csvDictionaryData.filter(item => item._source_file !== file.name);
-    } else if (file.type === 'txt') {
-        corpusData = corpusData.filter(item => item._source_file !== file.name);
-        rawTXTData = rawTXTData.filter(item => item.filename !== file.name);
-        delete audioUrls[file.name];
-        delete txtLayerConfigs[file.name];
-    } else if (file.type === 'json') {
-        corpusData = corpusData.filter(item => item._source_file !== file.name);
     }
-    
+
     loadedFiles.splice(index, 1);
     
     updateUI();
@@ -1974,7 +2447,213 @@ function removeFile(index) {
 // HTML Generation
 // ============================================================================
 
+let previewEntry;
+let previewHeadwords = new Set();
+const audioPlayer = new DictionaryAudioPlayer();
+
+function updatePreviewChoices() {
+    const select = document.getElementById('previewHeadword');
+    const previous = activeTxt ? activeTxt.previewKey : select.value;
+    const items = activeTxt?.items || [];
+    const order = new Map(items.map((item, i) => [item, i]));
+    const sample = items[activeTxt?.sampleIndex];
+    let defaultIndex = -1, firstSentence = Infinity, firstPosition = Infinity;
+    let previousMatches = !activeTxt;
+    select.replaceChildren();
+    previewHeadwords = new Set(dictionaryData.map(entry => normalizeMorph(entry.morph)));
+    dictionaryData.forEach((entry, index) => {
+        const key = JSON.stringify([entry.morph, entry.pos, entry.gloss]);
+        select.add(new Option([entry.morph, entry.pos, entry.gloss].filter(Boolean).join('　'), key));
+        if (!activeTxt) return;
+        for (const ex of entry.examples) {
+            const item = sourceByExample.get(ex);
+            if (!order.has(item)) continue;
+            if (key === previous) previousMatches = true;
+            const sentence = item === sample ? -1 : order.get(item);
+            if (sentence < firstSentence || (sentence === firstSentence && ex.target_index < firstPosition)) {
+                firstSentence = sentence;
+                firstPosition = ex.target_index;
+                defaultIndex = index;
+            }
+        }
+    });
+    select.value = previous || '';
+    if (select.selectedIndex < 0 || !previousMatches) {
+        select.selectedIndex = activeTxt ? defaultIndex : (dictionaryData.length ? 0 : -1);
+    }
+    document.getElementById('entryPreview').hidden = !dictionaryData.length;
+}
+
+function renderEntryPreview() {
+    const card = document.getElementById('previewCard');
+    const index = document.getElementById('previewHeadword').selectedIndex;
+    const entry = dictionaryData[index];
+    if (activeTxt) activeTxt.previewKey = document.getElementById('previewHeadword').value;
+    const origin = document.getElementById('previewOrigin');
+    origin.replaceChildren();
+    origin.hidden = !activeTxt || document.getElementById('txtFilePicker').hidden;
+    if (!origin.hidden) origin.textContent = `確認中：${activeTxt.name}`;
+    audioPlayer.stop();
+    if (!entry || (document.getElementById('exampleLimit').value === 'custom' && !document.getElementById('exampleCount').validity.valid)) {
+        previewEntry = null;
+        card.textContent = entry ? '収録する用例数を選択範囲内で指定してください。' : activeTxt ? 'このTXTの設定で表示できる見出し語がありません。' : '';
+        updateManualPreview();
+        return;
+    }
+    [previewEntry] = prepareOutputEntries([entry]);
+    card.innerHTML = renderEntry(previewEntry, index, previewHeadwords);
+    audioPlayer.warmFirst(card);
+    card.scrollTop = 0;
+    markPreviewSources();
+    updateManualPreview();
+}
+
+function visiblePreviewExamples() {
+    const form = document.querySelector('#previewCard .examples-section select');
+    const examples = previewEntry?.examples || [];
+    return form?.selectedIndex > 0 ? examples.filter(ex => exampleForm(ex) === form.value) : examples;
+}
+
+function updateManualPreview() {
+    const card = document.getElementById('previewCard');
+    card.querySelectorAll('.mapped-part').forEach(el => el.classList.remove('mapped-part'));
+    const table = document.querySelector('#txtLayerConfigList .manual-map');
+    if (!activeTxt?.manual || !table) return;
+
+    const items = new Set(activeTxt.items);
+    const examples = visiblePreviewExamples();
+    const i = examples.findIndex(ex => items.has(sourceByExample.get(ex)));
+    const ex = examples[i];
+    const item = ex && sourceByExample.get(ex);
+    const block = activeTxt.blocks[item ? activeTxt.items.indexOf(item) : activeTxt.sampleIndex];
+    const row = activeTxt.mappingRow;
+    table.caption.textContent = `入力例：文 ${block.id}`;
+    table.querySelectorAll('.manual-source').forEach((button, n) => {
+        button.querySelector('code').textContent = block.lines[n] ?? '（この文には行なし）';
+        button.setAttribute('aria-pressed', String(n === row));
+    });
+    if (!item) return;
+
+    const example = card.querySelectorAll('.example')[i];
+    const { text0, text, gloss, pos, trans } = activeTxt.mapping;
+    const highlight = (parent, selector) => parent?.querySelectorAll(selector).forEach(el => el.classList.add('mapped-part'));
+    if (row === (block.lines[text0] ? text0 : text)) highlight(example, '.example-text');
+    if (row === text) {
+        highlight(example, '.morph-text');
+        if (exampleForm(ex) === previewEntry.morph) highlight(card, '.entry-header .morph');
+        else {
+            const allo = [...card.querySelectorAll('.allomorph-item')].find(el => (el.dataset.form || el.textContent) === exampleForm(ex));
+            allo?.classList.add('mapped-part');
+        }
+    }
+    if (row === gloss) {
+        highlight(card, '.gloss-main');
+        highlight(example, '.gloss-text');
+        if (!item.morphs[ex.target_index]) highlight(card, '.entry-header .morph');
+    }
+    if (row === pos && item.pos?.[ex.target_index]) highlight(card, '.pos-badge');
+    if (row === trans) highlight(example, '.example-trans');
+}
+
+function markPreviewSources() {
+    const origin = document.getElementById('previewOrigin');
+    if (origin.hidden || !activeTxt) return;
+    origin.textContent = `確認中：${activeTxt.name}`;
+    const card = document.getElementById('previewCard');
+    const examples = visiblePreviewExamples();
+    const items = new Set(activeTxt.items);
+    const nodes = card.querySelectorAll('.example');
+    const first = examples.findIndex(ex => items.has(sourceByExample.get(ex)));
+    examples.forEach((ex, i) => {
+        const item = sourceByExample.get(ex);
+        if (items.has(item)) nodes[i].dataset.origin = `${activeTxt.name}　文 ${item._sentence_id}`;
+    });
+    if (first < 0) {
+        origin.append('（表示中の用例にこのTXTの文はありません）');
+    } else if (first > 0) {
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        jump.textContent = 'このTXTの用例へ';
+        jump.onclick = () => nodes[first].scrollIntoView({ block: 'center' });
+        origin.append(jump);
+    }
+}
+
+function filterExampleForm(select) {
+    showExampleForm(select, previewEntry);
+    markPreviewSources();
+    updateManualPreview();
+}
+
+function searchAllomorph(form) {
+    const index = dictionaryData.findIndex(entry => normalizeMorph(entry.morph) === normalizeMorph(form));
+    if (index < 0) return;
+    document.getElementById('previewHeadword').selectedIndex = index;
+    renderEntryPreview();
+}
+
+function updateExampleControls() {
+    document.getElementById('exampleCountControls').hidden = document.getElementById('exampleLimit').value !== 'custom';
+    document.getElementById('outputSection').classList.remove('show');
+    renderEntryPreview();
+}
+
+function selectExamples(examples, limit, perForm) {
+    if (examples.length <= limit) return examples;
+    const groups = groupExamplesByForm(examples);
+    // 見出し語単位でも、枠がある限り各語形を少なくとも1例ずつ採る。
+    const selected = new Set();
+    for (const group of groups.values()) {
+        if (perForm) {
+            for (const ex of group.slice(0, limit)) selected.add(ex);
+        } else {
+            selected.add(group[0]);
+            if (selected.size === limit) break;
+        }
+    }
+    if (!perForm && selected.size < limit) {
+        for (const ex of examples) {
+            selected.add(ex);
+            if (selected.size === limit) break;
+        }
+    }
+    return examples.filter(ex => selected.has(ex));
+}
+
+function prepareOutputEntries(entries) {
+    const limitCount = document.getElementById('exampleLimit').value === 'custom';
+    const count = document.getElementById('exampleCount');
+    const perForm = document.getElementById('exampleUnit').value === 'form';
+    const urlsByItem = new Map();
+    const urlsByText = new Map();
+    for (const file of loadedFiles) {
+        for (const item of file.items || []) {
+            const url = file.audioList?.bySentence.get(item._sentence_id);
+            if (url) urlsByItem.set(item, url);
+            if (!urlsByText.has(item.text)) urlsByText.set(item.text, url);
+        }
+    }
+
+    return entries.map(entry => {
+        const selected = limitCount ? selectExamples(entry.examples, count.valueAsNumber, perForm) : entry.examples;
+        const examples = selected.map(ex => {
+            if (ex.audio_file !== undefined || !urlsByItem.size) return ex;
+            const source = sourceByExample.get(ex);
+            const url = source ? urlsByItem.get(source) : urlsByText.get(ex.text);
+            if (!url) return ex;
+            const withAudio = { ...ex, audio_file: url, start_time: 0, end_time: 0 };
+            if (source) sourceByExample.set(withAudio, source);
+            return withAudio;
+        });
+        return { ...entry, examples };
+    });
+}
+
 function generateHTML() {
+    const limitCount = document.getElementById('exampleLimit').value === 'custom';
+    const count = document.getElementById('exampleCount');
+    if (limitCount && !count.reportValidity()) return;
+
     const langName = document.getElementById('langNameInput').value || '対象言語';
     const title = document.getElementById('titleInput').value || (langName + '辞書');
     const subtitle = document.getElementById('subtitleInput').value || '';
@@ -1986,84 +2665,21 @@ function generateHTML() {
         console.log('Sample corpus item:', JSON.stringify(corpusData[0], null, 2));
     }
     console.log('dictionaryData length:', dictionaryData.length);
-    if (dictionaryData.length > 0) {
-        console.log('Sample dictionary entry:', JSON.stringify(dictionaryData[0], null, 2));
-    }
-    
     // 辞書が空の場合は再構築を試みる
     if (dictionaryData.length === 0 && corpusData.length > 0) {
         console.log('Dictionary is empty, rebuilding...');
-        const builder = new DictionaryBuilder(3);
+        const builder = new DictionaryBuilder();
         dictionaryData = builder.build(corpusData);
         console.log('Rebuilt dictionary length:', dictionaryData.length);
     }
-    
-    // 音声URLをexamplesに設定
-    console.log('audioUrls:', JSON.stringify(audioUrls));
-    let audioSetCount = 0;
-    
-    // 各ソースファイルごとの文インデックスマップを作成
-    const fileIndexMaps = {};
-    const fileSentenceIdMaps = {};
-    for (const item of corpusData) {
-        const sf = item._source_file;
-        if (!fileIndexMaps[sf]) fileIndexMaps[sf] = [];
-        if (!fileSentenceIdMaps[sf]) fileSentenceIdMaps[sf] = {};
-        fileIndexMaps[sf].push(item.text);
-        // _sentence_idがある場合（TXTファイル）は記録
-        if (item._sentence_id !== undefined) {
-            fileSentenceIdMaps[sf][item.text] = item._sentence_id;
-        }
-    }
-    
-    for (const entry of dictionaryData) {
-        for (const ex of (entry.examples || [])) {
-            if (ex.audio_file === undefined) {
-                // corpusDataから元のソースファイル名を見つける
-                const corpusItem = corpusData.find(c => c.text === ex.text);
-                if (corpusItem && corpusItem._source_file) {
-                    const urls = audioUrls[corpusItem._source_file];
-                    if (urls && urls.length > 0) {
-                        let urlIndex = -1;
-                        
-                        // _sentence_idがある場合はそれを使う（1始まり → 0始まりに変換）
-                        if (corpusItem._sentence_id !== undefined) {
-                            urlIndex = corpusItem._sentence_id - 1;
-                        } else {
-                            // なければ文のインデックスを使う
-                            urlIndex = fileIndexMaps[corpusItem._source_file].indexOf(ex.text);
-                        }
-                        
-                        if (urlIndex >= 0 && urlIndex < urls.length) {
-                            ex.audio_file = urls[urlIndex];
-                            ex.start_time = 0;  // ファイル全体を再生
-                            ex.end_time = 0;
-                            audioSetCount++;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    console.log('Audio URLs set for', audioSetCount, 'examples');
-    
-    // 再確認：音声URLが設定されたexamplesの数
-    let hasAudioCount = 0;
-    for (const entry of dictionaryData) {
-        for (const ex of (entry.examples || [])) {
-            if (ex.audio_file) {
-                hasAudioCount++;
-            }
-        }
-    }
-    console.log('Examples with audio:', hasAudioCount);
     
     if (dictionaryData.length === 0) {
         alert('辞書データが空です。\n\nデバッグ情報:\n- corpusData: ' + corpusData.length + '件\n- 最初の文のmorphs: ' + JSON.stringify(corpusData[0]?.morphs) + '\n- 最初の文のgloss: ' + JSON.stringify(corpusData[0]?.gloss));
         return;
     }
     
-    const html = generateDictionaryHTML(langName, title, subtitle, dictionaryData, headerImageData, mapEmbedUrl);
+    const output = prepareOutputEntries(dictionaryData);
+    const html = generateDictionaryHTML(langName, title, subtitle, output, headerImageData, mapEmbedUrl);
     
     // Create download link
     const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
@@ -2161,41 +2777,7 @@ function generateDictionaryHTML(langName, title, subtitle, dictionary, headerIma
         .filter-btn.active { background: #3949ab; color: white; }
         .stats { padding: 10px 30px; background: #fff3cd; font-size: 13px; color: #856404; }
         .dictionary-list { overflow-y: auto; max-height: 60vh; padding: 12px 16px; background: #f0f2f8; }
-        .entry { padding: 14px 20px; border-radius: 10px; margin-bottom: 8px; background: #ffffff; border: 1px solid #e3e6f0; border-left: 4px solid #3949ab; transition: box-shadow 0.15s, border-left-color 0.15s; }
-        .entry:hover { box-shadow: 0 3px 12px rgba(57,73,171,0.12); border-left-color: #1a237e; background: #fafbff; }
-        .entry-header { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
-        .entry-header-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-        .morph { font-size: 26px; font-weight: bold; color: #1a1a2e; line-height: 1.2; }
-        .morph-index { font-size: 13px; color: #6c757d; vertical-align: super; }
-        .pos-badge { padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; }
-        .entry-header-forms { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 0; }
-        .phoneme { font-size: 15px; color: #6c757d; font-family: 'Consolas', 'Monaco', monospace; }
-        .ipa { font-size: 15px; color: #3949ab; font-family: 'Doulos SIL', 'Charis SIL', 'Gentium Plus', 'Noto Sans', sans-serif; line-height: 1.6; }
-        .gloss-main { font-size: 17px; color: #2d3436; margin-top: 2px; }
-        .allomorphs { font-size: 13px; color: #6c757d; margin: 8px 0; padding: 6px 10px; background: #f8f9fa; border-radius: 4px; border-left: 3px solid #856404; }
-        .allomorphs::before { content: "異形態: "; font-weight: bold; color: #856404; }
-        .allomorph-item { display: inline-block; background: #e9ecef; padding: 2px 8px; border-radius: 3px; margin: 2px 3px 2px 0; font-family: monospace; font-size: 14px; }
-        .allomorph-link { cursor: pointer; background: #d4edda; border: 1px solid #28a745; color: #155724; }
-        .allomorph-link:hover { background: #c3e6cb; }
-        .examples-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #dee2e6; }
-        .examples-title { font-size: 12px; font-weight: bold; color: #6c757d; margin-bottom: 8px; }
-        .example { margin-bottom: 12px; padding: 10px; background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%); border-radius: 8px; font-size: 13px; }
-        .example-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-        .play-btn { width: 32px; height: 32px; border: none; border-radius: 50%; background: linear-gradient(135deg, #3949ab 0%, #1a237e 100%); color: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
-        .play-btn:hover { transform: scale(1.1); box-shadow: 0 3px 10px rgba(102,126,234,0.4); }
-        .play-btn.playing { background: #e74c3c; }
-        .speaker-tag { font-size: 12px; font-weight: bold; color: #6c757d; background: #e9ecef; padding: 2px 8px; border-radius: 4px; flex-shrink: 0; }
-        .example-text { font-size: 14px; color: #1a1a2e; line-height: 1.5; font-weight: 500; flex: 1; }
-        .example-trans { font-size: 13px; color: #2d3436; margin-bottom: 8px; padding: 6px 10px; background: #fff; border-radius: 4px; border-left: 3px solid #3949ab; }
-        .example-trans::before { content: "訳: "; font-weight: bold; color: #3949ab; }
-        .interlinear { display: flex; flex-wrap: wrap; gap: 2px; font-family: 'Consolas', 'Monaco', monospace; padding-top: 8px; border-top: 1px solid #dee2e6; }
-        .gloss-unit { display: flex; flex-direction: column; align-items: center; padding: 3px 5px; margin-right: 4px; border-radius: 3px; background: #fff; }
-        .gloss-unit.target { background: #fff3cd; border: 2px solid #ffc107; }
-        .gloss-unit .morph-text { font-size: 13px; color: #1a1a2e; font-weight: 500; }
-        .gloss-unit .gloss-text { font-size: 10px; color: #6c757d; }
-        .gloss-unit.target .morph-text { color: #856404; font-weight: bold; }
-        .gloss-unit.target .gloss-text { color: #856404; }
-        .pos-V { background: #cce5ff; color: #004085; } .pos-N { background: #d4edda; color: #155724; } .pos-AUX { background: #fff3cd; color: #856404; } .pos-ADJ { background: #f8d7da; color: #721c24; } .pos-ADV { background: #e2d5f1; color: #5a2d82; } .pos-PRN { background: #d1ecf1; color: #0c5460; } .pos-CONJ { background: #d4edda; color: #155724; } .pos-CP { background: #ffeaa7; color: #856404; } .pos-ISP { background: #dfe6e9; color: #2d3436; } .pos-SFP { background: #fab1a0; color: #6c3d00; } .pos-INTJ { background: #fd79a8; color: #6c1e3d; } .pos-VAFX { background: #74b9ff; color: #003366; } .pos-NAFX { background: #a29bfe; color: #2d1f5c; } .pos-FN { background: #81ecec; color: #006266; } .pos-PN { background: #ffeaa7; color: #6c5000; } .pos-NUM { background: #fdcb6e; color: #5a4000; } .pos-CJP { background: #00cec9; color: #006266; } .pos-LP { background: #a8e6cf; color: #1b5e20; } .pos-CLF { background: #b2bec3; color: #2d3436; } .pos-default { background: #e9ecef; color: #495057; }
+        ${document.getElementById('exampleStyles').textContent}
         .no-results { padding: 40px; text-align: center; color: #6c757d; }
         footer { padding: 15px 30px; background: #f8f9fa; text-align: center; font-size: 12px; color: #6c757d; }
         .highlight { background: #fff3cd; padding: 0 2px; border-radius: 2px; }
@@ -2263,145 +2845,30 @@ function generateDictionaryHTML(langName, title, subtitle, dictionary, headerIma
         <div class="stats" id="stats"></div>
         <div class="dictionary-list" id="dictionaryList"></div>
         <footer>${escapeHtml(title)} | 総見出し語数: <span id="totalCount">0</span>語 | 🔊 例文をクリックで音声再生 <button class="csv-btn" onclick="downloadCSV()">📥 CSVダウンロード</button></footer>
-        <audio id="mainAudio" style="display:none;"></audio>
     </div>
 <script>
 const dictionaryData = ${dictJSON};
+${exampleForm.toString()}
+${groupExamplesByForm.toString()}
+const entryIndices = new Map(dictionaryData.map((entry, index) => [entry, index]));
 let currentFilter = null, currentLetter = null, currentNavType = null, searchQuery = '';
 let searchMode = 'prefix';
 let searchTargets = { morph: true, gloss: true, pos: true, trans: true, allo: true };
-let currentlyPlaying = null;
-
-// 音声を再生
-async function playAudio(url, startTime, endTime, btn) {
-    const audio = document.getElementById('mainAudio');
-    
-    // LaTeXスタイルのUTFエスケープを変換
-    // 例: \UTF{0268} → ɨ
-    url = url.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
-        return String.fromCodePoint(parseInt(hex, 16));
-    });
-    
-    // 既に再生中の場合は停止
-    if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
-        audio.pause();
-        btn.classList.remove('playing');
-        btn.textContent = '▶';
-        currentlyPlaying = null;
-        return;
-    }
-    
-    // 前の再生を停止
-    if (currentlyPlaying) {
-        audio.pause();
-        if (currentlyPlaying.button) {
-            currentlyPlaying.button.classList.remove('playing');
-            currentlyPlaying.button.textContent = '▶';
-        }
-    }
-    
-    btn.classList.add('playing');
-    btn.textContent = '⏳';
-    
-    // ファイル全体を再生するか、範囲再生するかを判定
-    const playFullFile = (!startTime && !endTime) || (startTime === 0 && endTime === 0);
-    
-    // 再生終了チェック（範囲再生の場合のみ）
-    const checkEnd = () => {
-        if (!playFullFile && audio.currentTime >= endTime) {
-            audio.pause();
-            btn.classList.remove('playing');
-            btn.textContent = '▶';
-            currentlyPlaying = null;
-        } else if (currentlyPlaying && currentlyPlaying.button === btn && !audio.paused) {
-            requestAnimationFrame(checkEnd);
-        }
-    };
-    
-    // 再生終了イベント（ファイル全体再生の場合）
-    const onEnded = () => {
-        btn.classList.remove('playing');
-        btn.textContent = '▶';
-        currentlyPlaying = null;
-        audio.removeEventListener('ended', onEnded);
-    };
-    
-    // 再生開始
-    const startPlay = async (finalUrl) => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.src = finalUrl;
-        
-        if (playFullFile) {
-            audio.addEventListener('ended', onEnded);
-        }
-        
-        try {
-            await audio.play();
-            if (!playFullFile) {
-                audio.currentTime = startTime;
-                requestAnimationFrame(checkEnd);
-            }
-            btn.textContent = '⏹';
-            currentlyPlaying = { button: btn, endTime };
-            return true;
-        } catch (error) {
-            console.log('Play failed:', error.name, error.message);
-            audio.removeEventListener('ended', onEnded);
-            return false;
-        }
-    };
-    
-    // 直接URLで試す
-    if (await startPlay(url)) return;
-    
-    // CORSプロキシを試す
-    console.log('Trying CORS proxy...');
-    if (await startPlay('https://corsproxy.io/?' + encodeURIComponent(url))) return;
-    
-    // 別のプロキシを試す
-    console.log('Trying alternative proxy...');
-    if (await startPlay('https://api.allorigins.win/raw?url=' + encodeURIComponent(url))) return;
-    
-    // 全て失敗
-    console.log('All attempts failed');
-    btn.classList.remove('playing');
-    btn.textContent = '❌';
-}
-
-// ページ読み込み後にプリロード開始
-// 音声プリロードは削除（シンプルなアプローチに変更）
+${DictionaryAudioPlayer.toString()}
+const audioPlayer = new DictionaryAudioPlayer();
 
 const glossReading = {'上がる':'あがる','間':'あいだ','家':'いえ','行く':'いく','海':'うみ','お母さん':'おかあさん','落ちる':'おちる','沖縄':'おきなわ','顔':'かお','帰る':'かえる','買う':'かう','神':'かみ','髪':'かみ','来る':'くる','魚':'さかな','死ぬ':'しぬ','手':'て','時':'とき','友達':'ともだち','人':'ひと','船':'ふね','昔':'むかし','水':'みず','物':'もの','焼く':'やく','豆腐':'とうふ','食べる':'たべる','大きい':'おおきい','貧しい':'まずしい','豊かな':'ゆたかな'};
 const gojuonRows = [{label:'あ',chars:'あいうえおアイウエオ'},{label:'か',chars:'かきくけこがぎぐげごカキクケコガギグゲゴ'},{label:'さ',chars:'さしすせそざじずぜぞサシスセソザジズゼゾ'},{label:'た',chars:'たちつてとだぢづでどタチツテトダヂヅデド'},{label:'な',chars:'なにぬねのナニヌネノ'},{label:'は',chars:'はひふへほばびぶべぼぱぴぷぺぽハヒフヘホバビブベボパピプペポ'},{label:'ま',chars:'まみむめもマミムメモ'},{label:'や',chars:'やゆよヤユヨ'},{label:'ら',chars:'らりるれろラリルレロ'},{label:'わ',chars:'わをんワヲン'},{label:'他',chars:''}];
 
 function getGojuonRow(str) { if (!str) return '他'; const r = glossReading[str], f = r ? r.charAt(0) : str.charAt(0); for (const row of gojuonRows) if (row.chars.includes(f)) return row.label; return '他'; }
 function getGojuonSortKey(str) { if (!str) return 'ん999'; if (glossReading[str]) return glossReading[str]; const first = str.charAt(0); if ((first >= 'ぁ' && first <= 'ん') || (first >= 'ァ' && first <= 'ン')) return str; return 'ん999' + str; }
-function getPosClass(pos) { const known = ['V','N','AUX','ADJ','ADV','PRN','CONJ','CP','ISP','SFP','INTJ','VAFX','NAFX','FN','PN','NUM','CLF','CJP','LP']; return known.includes(pos) ? 'pos-'+pos : 'pos-default'; }
-function highlightText(text, q) { 
-    if (!q || !text) return text || ''; 
-    try { 
-        const lower = text.toLowerCase();
-        const qLower = q.toLowerCase();
-        const idx = lower.indexOf(qLower);
-        if (idx === -1) return text;
-        return text.substring(0, idx) + '<span class="highlight">' + text.substring(idx, idx + q.length) + '</span>' + text.substring(idx + q.length);
-    } catch(e) { return text; } 
-}
+${getPosClass.toString()}
+${highlightText.toString()}
 
-function renderExample(ex) {
-    const { morphs = [], glosses = [], trans, target_index, audio_file, start_time, end_time, speaker } = ex;
-    const safeAudioFile = audio_file ? audio_file.replace(/'/g, "\\\\'") : '';
-    let playBtn = audio_file ? \`<button class="play-btn" onclick="playAudio('\${safeAudioFile}', \${start_time || 0}, \${end_time || 0}, this)">▶</button>\` : '';
-    const speakerHtml = speaker ? \`<span class="speaker-tag">[\${speaker}]</span>\` : '';
-    const transHtml = trans ? \`<div class="example-trans">\${trans}</div>\` : '';
-    let interlinear = '';
-    for (let i = 0; i < morphs.length && i < glosses.length; i++) {
-        const m = morphs[i], g = glosses[i]; if (!m || m === 'XXX') continue;
-        interlinear += \`<div class="gloss-unit \${i === target_index ? 'target' : ''}"><span class="morph-text">\${m}</span><span class="gloss-text">\${g}</span></div>\`;
-    }
-    return \`<div class="example"><div class="example-header">\${playBtn}\${speakerHtml}<div class="example-text">\${ex.text}</div></div><div class="interlinear">\${interlinear}</div>\${transHtml}</div>\`;
-}
+${escapeHtml.toString()}
+${renderExampleCard.toString()}
+
+${renderExample.toString()}
 
 // 検索用：境界記号を除去（headwordSetより前に定義）
 function stripBoundary(text) {
@@ -2456,10 +2923,7 @@ function getCompareSortKey(item) {
 }
 
 // 境界記号を保持しつつ正規化（シングルクォート、ピリオド、カンマを除去）
-function normalizeMorph(text) {
-    if (!text) return '';
-    return text.replace(/^'+/, '').replace(/[.,]/g, '').toLowerCase();
-}
+${normalizeMorph.toString()}
 
 // 見出し語セットを構築（異形態リンク用）- 境界記号を保持
 const headwordSet = new Set(dictionaryData.map(d => normalizeMorph(d.morph)));
@@ -2483,37 +2947,14 @@ function searchAllomorph(morph) {
 }
 
 // 異形態のHTML生成（見出し語として存在すればリンク化）- 境界記号を区別
-function renderAllomorph(allo) {
-    const normalized = normalizeMorph(allo);
-    if (headwordSet.has(normalized)) {
-        return \`<span class="allomorph-item allomorph-link" onclick="searchAllomorph('\${allo.replace(/'/g, "\\\\'")}')">🔗 \${allo}</span>\`;
-    }
-    return \`<span class="allomorph-item">\${allo}</span>\`;
+${renderAllomorph.toString()}
+
+${showExampleForm.toString()}
+function filterExampleForm(select) {
+    showExampleForm(select, dictionaryData[Number(select.closest('.examples-section').dataset.entry)]);
 }
 
-function renderEntry(item, q) {
-    const posClass = getPosClass(item.pos), indexHtml = item.morph_index ? \`<span class="morph-index">\${item.morph_index}</span>\` : '';
-    let allomorphsHtml = item.allomorphs?.length ? \`<div class="allomorphs">\${item.allomorphs.map(a => renderAllomorph(a)).join('')}</div>\` : '';
-    const formsHtml = (item.phoneme || item.ipa)
-        ? \`<div class="entry-header-forms">\${item.phoneme ? \`<span class="phoneme">\${item.phoneme}</span>\` : ''}\${item.ipa ? \`<span class="ipa">[\${item.ipa}]</span>\` : ''}</div>\`
-        : '';
-    let examplesHtml = '';
-    if (item.examples?.length) {
-        const tc = item.examples.filter(e => e.trans).length, ac = item.examples.filter(e => e.audio_file).length;
-        examplesHtml = \`<div class="examples-section"><div class="examples-title">📖 用例 \${item.examples.length}件\${tc ? \`（和訳\${tc}件）\` : ''}\${ac ? \` 🔊\${ac}件\` : ''}</div>\${item.examples.map(renderExample).join('')}</div>\`;
-    }
-    return \`<div class="entry">
-        <div class="entry-header">
-            <div class="entry-header-top">
-                <span class="morph">\${highlightText(item.morph, q)}\${indexHtml}</span>
-                <span class="pos-badge \${posClass}">\${item.pos || '?'}</span>
-            </div>
-            \${formsHtml}
-            <div class="gloss-main">\${highlightText(item.gloss, q)}</div>
-        </div>
-        \${allomorphsHtml}\${examplesHtml}
-    </div>\`;
-}
+${renderEntry.toString()}
 
 function getSortedData() {
     return [...dictionaryData].sort((a, b) => getCompareSortKey(a).localeCompare(getCompareSortKey(b), 'ja') || (a.pos || '').localeCompare(b.pos || ''));
@@ -2534,7 +2975,8 @@ function matchSearch(text, query, mode) {
 // 形態素検索用：境界記号を除去して検索
 function matchMorphSearch(text, query, mode) {
     if (!text || !query) return false;
-    const t = stripBoundary(text).toLowerCase();
+    // 境界記号を入力した場合はその記号も検索対象にする。
+    const t = (stripBoundary(query) === query ? stripBoundary(text) : text).toLowerCase();
     const q = query.toLowerCase();
     switch(mode) {
         case 'exact': return t === q;
@@ -2583,9 +3025,11 @@ function filterData() {
 }
 
 function render() {
+    audioPlayer.stop();
     const list = document.getElementById('dictionaryList'), stats = document.getElementById('stats');
     const filtered = filterData();
-    list.innerHTML = filtered.length === 0 ? '<div class="no-results">該当する語が見つかりません</div>' : filtered.map(item => renderEntry(item, searchQuery)).join('');
+    list.innerHTML = filtered.length === 0 ? '<div class="no-results">該当する語が見つかりません</div>' : filtered.map(item => renderEntry(item, entryIndices.get(item), headwordSet, searchQuery, form => searchTargets.allo && matchMorphSearch(form, searchQuery, 'exact'))).join('');
+    audioPlayer.warmFirst(list);
     const exCount = filtered.reduce((s, i) => s + (i.examples?.length || 0), 0), transCount = filtered.reduce((s, i) => s + (i.examples?.filter(e => e.trans).length || 0), 0), audioCount = filtered.reduce((s, i) => s + (i.examples?.filter(e => e.audio_file).length || 0), 0);
     stats.textContent = \`表示: \${filtered.length}語（用例: \${exCount}件、和訳: \${transCount}件、音声: \${audioCount}件）\`;
 }
@@ -2693,10 +3137,10 @@ initAlphabetNav(); initPosFilters(); render();
 
 function downloadCSV() {
     const escapeCSV = (str) => {
-        if (!str) return '';
+        if (str == null) return '';
         str = String(str);
         // Excelで数式として解釈される記号で始まる場合、先頭にシングルクォートを付ける
-        if (/^[=+\-@]/.test(str)) {
+        if (/^[=+@-]/.test(str)) {
             str = "'" + str;
         }
         if (str.includes(',') || str.includes('"') || str.includes('\\n')) {
@@ -2706,7 +3150,7 @@ function downloadCSV() {
     };
     
     // ヘッダー
-    const headers = ['morph', 'phoneme', 'ipa', 'pos', 'gloss', 'allomorphs', 'morph_index', 'ex_text', 'ex_trans', 'ex_morphs', 'ex_glosses', 'ex_audio', 'ex_start', 'ex_end', 'ex_target', 'ex_speaker'];
+    const headers = ['morph', 'phoneme', 'ipa', 'pos', 'gloss', 'allomorphs', 'morph_index', 'ex_text', 'ex_trans', 'ex_morphs', 'ex_glosses', 'ex_audio', 'ex_start', 'ex_end', 'ex_target', 'ex_speaker', 'ex_form'];
     let csv = headers.join(',') + '\\n';
     
     for (const entry of dictionaryData) {
@@ -2732,12 +3176,13 @@ function downloadCSV() {
                     escapeCSV(ex.start_time),
                     escapeCSV(ex.end_time),
                     ex.target_index !== undefined ? String(ex.target_index) : '',
-                    escapeCSV(ex.speaker || '')
+                    escapeCSV(ex.speaker || ''),
+                    escapeCSV(exampleForm(ex))
                 ];
                 csv += row.join(',') + '\\n';
             }
         } else {
-            csv += base.join(',') + ',,,,,,,,,' + '\\n';
+            csv += base.join(',') + ','.repeat(headers.length - base.length) + '\\n';
         }
     }
     
@@ -2756,9 +3201,7 @@ function downloadCSV() {
 }
 
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 // ============================================================================
@@ -2779,17 +3222,26 @@ dropZone.ondrop = (e) => {
 
 fileInput.onchange = (e) => handleFiles(e.target.files);
 
+let pendingImport = Promise.resolve();
 function handleFiles(files) {
-    for (const file of files) {
-        const reader = new FileReader();
-        reader.onload = (e) => handleFile(file, e.target.result);
-        reader.readAsText(file);
+    // 追加順で処理し、最後に選んだTXTを確認対象にする。
+    for (const file of Array.from(files)) {
+        pendingImport = pendingImport.then(async () => {
+            try {
+                handleFile(file, await file.text());
+            } catch (error) {
+                alert(`${file.name} の読み込みに失敗しました：${error.message}`);
+            }
+        });
     }
     fileInput.value = '';
 }
 
+document.getElementById('previewHeadword').onchange = renderEntryPreview;
 document.getElementById('btnGenerate').onclick = generateHTML;
-document.getElementById('btnReloadTxt').onclick = reloadWithTxtLayerConfig;
+document.getElementById('exampleLimit').onchange = updateExampleControls;
+document.getElementById('exampleUnit').onchange = updateExampleRange;
+document.getElementById('exampleCount').oninput = updateExampleControls;
 initAppearanceHandlers();
 </script>
 </body>
