@@ -151,6 +151,14 @@
             border-radius: 8px;
             font-size: 14px;
         }
+        #exampleLimit, #exampleCount {
+            padding: 6px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 5px;
+            font: inherit;
+        }
+        #exampleCount { width: 7em; }
+        #exampleRange { font-size: 13px; }
         .input-group input:focus { outline: none; border-color: #3949ab; }
         .input-group small {
             display: block;
@@ -578,6 +586,22 @@
         <!-- Step 4: 生成 -->
         <div class="section">
             <h2><span class="step">4</span> HTMLを生成</h2>
+            <div class="input-group">
+                <label for="exampleLimit">収録する用例数</label>
+                <select id="exampleLimit">
+                    <option value="all" selected>全件（異形態の用例を含む）</option>
+                    <option value="custom" disabled>件数を選ぶ</option>
+                </select>
+                <span id="exampleCountControls" hidden>
+                    <select id="exampleUnit" aria-label="用例数の上限を適用する単位">
+                        <option value="entry">見出し語ごとに</option>
+                        <option value="form">語形ごとに（見出し形・各異形態）</option>
+                    </select>
+                    <input id="exampleCount" type="number" min="1" step="1" value="1" required aria-label="収録する用例の上限" aria-describedby="exampleRange"> 件まで
+                </span>
+                <span id="exampleRange" aria-live="polite"></span>
+                <small>辞書HTMLと、そこからダウンロードするCSVの両方に反映されます。</small>
+            </div>
             <button class="btn-generate" id="btnGenerate" disabled>
                 📄 辞書HTMLを生成
             </button>
@@ -604,9 +628,11 @@
 // Dictionary Builder
 // ============================================================================
 
+// 出力データに内部情報を含めず、用例を元の発話に対応づける。
+const sourceByExample = new WeakMap();
+
 class DictionaryBuilder {
-    constructor(maxExamples = 3) {
-        this.maxExamples = maxExamples;
+    constructor() {
         this.tokenFreq = new Map();
         this.allomorphToHead = new Map();
         this.entries = new Map();
@@ -841,18 +867,22 @@ class DictionaryBuilder {
                 const alloKey = `${p}|${g}|${m}`;
                 const head = this.allomorphToHead.get(alloKey) || m;
                 const entryKey = `${head}|${p}|${g}`;
-                if (!this.entries.has(entryKey) || seen.has(entryKey)) continue;
-                seen.add(entryKey);
+                // 同じ文に見出し形と異形態が共起した場合は、それぞれの位置を用例に残す。
+                const formKey = `${m}|${p}|${g}`;
+                if (!this.entries.has(entryKey) || seen.has(formKey)) continue;
+                seen.add(formKey);
                 if (!this.examplesByKey.has(entryKey)) this.examplesByKey.set(entryKey, []);
-                this.examplesByKey.get(entryKey).push({
+                const example = {
                     text, trans, morphs, glosses, pos_list: posList,
                     target_index: i, audio_file: _audio_file, start_time, end_time, speaker: _speaker
-                });
+                };
+                sourceByExample.set(example, item);
+                this.examplesByKey.get(entryKey).push(example);
             }
         }
         for (const [key, entry] of this.entries) {
             const all = this.examplesByKey.get(key) || [];
-            entry.examples = [...all.filter(e => e.trans), ...all.filter(e => !e.trans)].slice(0, this.maxExamples);
+            entry.examples = [...all.filter(e => e.trans), ...all.filter(e => !e.trans)];
         }
     }
     
@@ -1168,6 +1198,7 @@ function parseCSV(content) {
     const exStartIdx = headerMap['ex_start'];
     const exEndIdx = headerMap['ex_end'];
     const exTargetIdx = headerMap['ex_target'];
+    const exFormIdx = headerMap['ex_form'];
     const exSpeakerIdx = headerMap['ex_speaker'];
     
     // エントリをマップで管理（同じmorph+pos+glossは統合）
@@ -1233,6 +1264,7 @@ function parseCSV(content) {
             const glosses = exGlossesStr ? exGlossesStr.split('|') : [];
             
             // target_indexの決定：指定があればそれを使用、なければ自動検出
+            const form = cols[exFormIdx]?.trim() || '';
             let targetIndex = undefined;
             const rawTarget = exTargetIdx !== undefined ? (cols[exTargetIdx]?.trim() || '') : '';
             // シングルクォートを除去してパース（Excelエスケープ対策）
@@ -1251,7 +1283,7 @@ function parseCSV(content) {
                 for (let j = 0; j < morphs.length; j++) {
                     const morphToken = stripForCompare(morphs[j]).toLowerCase();
                     // 見出し語と一致、または異形態のいずれかと一致
-                    if (morphToken === morphBase || allomorphs.includes(morphToken)) {
+                    if (form ? morphs[j].replace(/[.,]/g, '') === form : morphToken === morphBase || allomorphs.includes(morphToken)) {
                         targetIndex = j;
                         break;
                     }
@@ -1259,6 +1291,7 @@ function parseCSV(content) {
             }
             
             entry.examples.push({
+                form,
                 text: exText,
                 trans: exTransIdx !== undefined ? (cols[exTransIdx]?.trim() || '') : '',
                 morphs,
@@ -1885,7 +1918,7 @@ function updateUI() {
         // コーパスから辞書を構築
         let builtDict = [];
         if (hasCorpus) {
-            const builder = new DictionaryBuilder(3);
+            const builder = new DictionaryBuilder();
             builtDict = builder.build(corpusData);
         }
         
@@ -1908,6 +1941,48 @@ function updateUI() {
         document.getElementById('btnGenerate').disabled = true;
         dictionaryData = [];
     }
+    updateExampleRange();
+}
+
+function exampleForm(ex) {
+    return (ex.morphs?.[ex.target_index] || ex.form || '').replace(/[.,]/g, '');
+}
+
+function groupExamplesByForm(examples) {
+    const groups = new Map();
+    for (const ex of examples) {
+        const form = exampleForm(ex);
+        if (!groups.has(form)) groups.set(form, []);
+        groups.get(form).push(ex);
+    }
+    return groups;
+}
+
+function updateExampleRange() {
+    const perForm = document.getElementById('exampleUnit').value === 'form';
+    let maximum = 0;
+    for (const entry of dictionaryData) {
+        if (perForm) {
+            for (const group of groupExamplesByForm(entry.examples).values()) maximum = Math.max(maximum, group.length);
+        } else {
+            maximum = Math.max(maximum, entry.examples.length);
+        }
+    }
+    const mode = document.getElementById('exampleLimit');
+    const count = document.getElementById('exampleCount');
+    mode.querySelector('[value="custom"]').disabled = maximum === 0;
+    if (!maximum) mode.value = 'all';
+    count.max = maximum;
+    count.value = Math.max(1, Math.min(maximum, Math.floor(count.valueAsNumber) || 1));
+    document.getElementById('exampleRange').textContent = maximum
+        ? `選択範囲：1〜${maximum}件` : (dictionaryData.length ? '用例は0件です' : '');
+    updateExampleControls();
+}
+
+// CSVに保存される用例情報を使い、同じ文面でも形態素位置・話者・録音が異なる用例は区別する。
+function exampleKey(ex) {
+    return JSON.stringify([ex.text, ex.trans || '', ex.morphs || [], ex.glosses || [],
+        ex.target_index ?? null, exampleForm(ex), ex.speaker || '', ex.audio_file || '', ex.start_time ?? null, ex.end_time ?? null]);
 }
 
 function mergeDictionaries(dict1, dict2) {
@@ -1916,7 +1991,7 @@ function mergeDictionaries(dict1, dict2) {
     // dict1を追加
     for (const entry of dict1) {
         const key = `${entry.morph}|${entry.pos}|${entry.gloss}`;
-        merged.set(key, { ...entry });
+        merged.set(key, { ...entry, examples: [...(entry.examples || [])] });
     }
     
     // dict2を追加（既存エントリは用例をマージ）
@@ -1930,16 +2005,20 @@ function mergeDictionaries(dict1, dict2) {
             // 異形態をマージ
             const allAllomorphs = new Set([...(existing.allomorphs || []), ...(entry.allomorphs || [])]);
             existing.allomorphs = [...allAllomorphs].sort();
-            // 用例をマージ（重複を避けて最大3件）
-            const existingTexts = new Set((existing.examples || []).map(e => e.text));
-            for (const ex of (entry.examples || [])) {
-                if (!existingTexts.has(ex.text) && (existing.examples || []).length < 3) {
-                    existing.examples = existing.examples || [];
-                    existing.examples.push(ex);
-                }
+            // 複数ファイルに含まれる同一用例を照合し、各ファイル内の反復回数は保つ。
+            const counts = new Map();
+            for (const ex of existing.examples) {
+                const id = exampleKey(ex);
+                counts.set(id, (counts.get(id) || 0) + 1);
+            }
+            for (const ex of entry.examples || []) {
+                const id = exampleKey(ex);
+                const remaining = counts.get(id) || 0;
+                if (remaining > 0) counts.set(id, remaining - 1);
+                else existing.examples.push(ex);
             }
         } else {
-            merged.set(key, { ...entry });
+            merged.set(key, { ...entry, examples: [...(entry.examples || [])] });
         }
     }
     
@@ -1974,7 +2053,39 @@ function removeFile(index) {
 // HTML Generation
 // ============================================================================
 
+function updateExampleControls() {
+    document.getElementById('exampleCountControls').hidden = document.getElementById('exampleLimit').value !== 'custom';
+    document.getElementById('outputSection').classList.remove('show');
+}
+
+function selectExamples(examples, limit, perForm) {
+    if (examples.length <= limit) return examples;
+    const groups = groupExamplesByForm(examples);
+    // 見出し語単位でも、枠がある限り各語形を少なくとも1例ずつ採る。
+    const selected = new Set();
+    for (const group of groups.values()) {
+        if (perForm) {
+            for (const ex of group.slice(0, limit)) selected.add(ex);
+        } else {
+            selected.add(group[0]);
+            if (selected.size === limit) break;
+        }
+    }
+    if (!perForm && selected.size < limit) {
+        for (const ex of examples) {
+            selected.add(ex);
+            if (selected.size === limit) break;
+        }
+    }
+    return examples.filter(ex => selected.has(ex));
+}
+
 function generateHTML() {
+    const limitCount = document.getElementById('exampleLimit').value === 'custom';
+    const count = document.getElementById('exampleCount');
+    const perForm = document.getElementById('exampleUnit').value === 'form';
+    if (limitCount && !count.reportValidity()) return;
+
     const langName = document.getElementById('langNameInput').value || '対象言語';
     const title = document.getElementById('titleInput').value || (langName + '辞書');
     const subtitle = document.getElementById('subtitleInput').value || '';
@@ -1986,84 +2097,42 @@ function generateHTML() {
         console.log('Sample corpus item:', JSON.stringify(corpusData[0], null, 2));
     }
     console.log('dictionaryData length:', dictionaryData.length);
-    if (dictionaryData.length > 0) {
-        console.log('Sample dictionary entry:', JSON.stringify(dictionaryData[0], null, 2));
-    }
-    
     // 辞書が空の場合は再構築を試みる
     if (dictionaryData.length === 0 && corpusData.length > 0) {
         console.log('Dictionary is empty, rebuilding...');
-        const builder = new DictionaryBuilder(3);
+        const builder = new DictionaryBuilder();
         dictionaryData = builder.build(corpusData);
         console.log('Rebuilt dictionary length:', dictionaryData.length);
     }
-    
-    // 音声URLをexamplesに設定
-    console.log('audioUrls:', JSON.stringify(audioUrls));
-    let audioSetCount = 0;
-    
-    // 各ソースファイルごとの文インデックスマップを作成
-    const fileIndexMaps = {};
-    const fileSentenceIdMaps = {};
-    for (const item of corpusData) {
-        const sf = item._source_file;
-        if (!fileIndexMaps[sf]) fileIndexMaps[sf] = [];
-        if (!fileSentenceIdMaps[sf]) fileSentenceIdMaps[sf] = {};
-        fileIndexMaps[sf].push(item.text);
-        // _sentence_idがある場合（TXTファイル）は記録
-        if (item._sentence_id !== undefined) {
-            fileSentenceIdMaps[sf][item.text] = item._sentence_id;
-        }
-    }
-    
-    for (const entry of dictionaryData) {
-        for (const ex of (entry.examples || [])) {
-            if (ex.audio_file === undefined) {
-                // corpusDataから元のソースファイル名を見つける
-                const corpusItem = corpusData.find(c => c.text === ex.text);
-                if (corpusItem && corpusItem._source_file) {
-                    const urls = audioUrls[corpusItem._source_file];
-                    if (urls && urls.length > 0) {
-                        let urlIndex = -1;
-                        
-                        // _sentence_idがある場合はそれを使う（1始まり → 0始まりに変換）
-                        if (corpusItem._sentence_id !== undefined) {
-                            urlIndex = corpusItem._sentence_id - 1;
-                        } else {
-                            // なければ文のインデックスを使う
-                            urlIndex = fileIndexMaps[corpusItem._source_file].indexOf(ex.text);
-                        }
-                        
-                        if (urlIndex >= 0 && urlIndex < urls.length) {
-                            ex.audio_file = urls[urlIndex];
-                            ex.start_time = 0;  // ファイル全体を再生
-                            ex.end_time = 0;
-                            audioSetCount++;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    console.log('Audio URLs set for', audioSetCount, 'examples');
-    
-    // 再確認：音声URLが設定されたexamplesの数
-    let hasAudioCount = 0;
-    for (const entry of dictionaryData) {
-        for (const ex of (entry.examples || [])) {
-            if (ex.audio_file) {
-                hasAudioCount++;
-            }
-        }
-    }
-    console.log('Examples with audio:', hasAudioCount);
     
     if (dictionaryData.length === 0) {
         alert('辞書データが空です。\n\nデバッグ情報:\n- corpusData: ' + corpusData.length + '件\n- 最初の文のmorphs: ' + JSON.stringify(corpusData[0]?.morphs) + '\n- 最初の文のgloss: ' + JSON.stringify(corpusData[0]?.gloss));
         return;
     }
     
-    const html = generateDictionaryHTML(langName, title, subtitle, dictionaryData, headerImageData, mapEmbedUrl);
+    const urlsByItem = new Map();
+    const urlsByText = new Map();
+    const positions = new Map();
+    for (const item of corpusData) {
+        const source = item._source_file;
+        const position = positions.get(source) || 0;
+        positions.set(source, position + 1);
+        const url = audioUrls[source]?.[item._sentence_id !== undefined ? item._sentence_id - 1 : position];
+        if (url) urlsByItem.set(item, url);
+        if (!urlsByText.has(item.text)) urlsByText.set(item.text, url);
+    }
+
+    const output = dictionaryData.map(entry => {
+        const selected = limitCount ? selectExamples(entry.examples, count.valueAsNumber, perForm) : entry.examples;
+        const examples = selected.map(ex => {
+            if (ex.audio_file !== undefined || !urlsByItem.size) return ex;
+            const source = sourceByExample.get(ex);
+            const url = source ? urlsByItem.get(source) : urlsByText.get(ex.text);
+            return url ? { ...ex, audio_file: url, start_time: 0, end_time: 0 } : ex;
+        });
+        return { ...entry, examples };
+    });
+    const html = generateDictionaryHTML(langName, title, subtitle, output, headerImageData, mapEmbedUrl);
     
     // Create download link
     const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
@@ -2267,6 +2336,9 @@ function generateDictionaryHTML(langName, title, subtitle, dictionary, headerIma
     </div>
 <script>
 const dictionaryData = ${dictJSON};
+${exampleForm.toString()}
+${groupExamplesByForm.toString()}
+const entryIndices = new Map(dictionaryData.map((entry, index) => [entry, index]));
 let currentFilter = null, currentLetter = null, currentNavType = null, searchQuery = '';
 let searchMode = 'prefix';
 let searchTargets = { morph: true, gloss: true, pos: true, trans: true, allo: true };
@@ -2491,6 +2563,13 @@ function renderAllomorph(allo) {
     return \`<span class="allomorph-item">\${allo}</span>\`;
 }
 
+function filterExampleForm(select) {
+    const section = select.closest('.examples-section');
+    const entry = dictionaryData[Number(section.dataset.entry)];
+    const examples = select.selectedIndex === 0 ? entry.examples : entry.examples.filter(ex => exampleForm(ex) === select.value);
+    section.querySelector('.example-list').innerHTML = examples.map(renderExample).join('');
+}
+
 function renderEntry(item, q) {
     const posClass = getPosClass(item.pos), indexHtml = item.morph_index ? \`<span class="morph-index">\${item.morph_index}</span>\` : '';
     let allomorphsHtml = item.allomorphs?.length ? \`<div class="allomorphs">\${item.allomorphs.map(a => renderAllomorph(a)).join('')}</div>\` : '';
@@ -2500,7 +2579,24 @@ function renderEntry(item, q) {
     let examplesHtml = '';
     if (item.examples?.length) {
         const tc = item.examples.filter(e => e.trans).length, ac = item.examples.filter(e => e.audio_file).length;
-        examplesHtml = \`<div class="examples-section"><div class="examples-title">📖 用例 \${item.examples.length}件\${tc ? \`（和訳\${tc}件）\` : ''}\${ac ? \` 🔊\${ac}件\` : ''}</div>\${item.examples.map(renderExample).join('')}</div>\`;
+        let formFilter = '';
+        let visible = item.examples;
+        if (item.allomorphs?.length) {
+            const groups = groupExamplesByForm(item.examples);
+            const forms = new Set([item.morph, ...item.allomorphs, ...groups.keys()]);
+            const options = [new Option('すべて（' + item.examples.length + '件）', '')];
+            for (const form of forms) {
+                const examples = groups.get(form) || [];
+                const option = new Option((form || '語形不明') + '（' + examples.length + '件）', form);
+                if (form && q && searchTargets.allo && item.allomorphs.includes(form) && matchMorphSearch(form, q, 'exact')) {
+                    option.defaultSelected = true;
+                    visible = examples;
+                }
+                options.push(option);
+            }
+            formFilter = '<label>用例の語形 <select onchange="filterExampleForm(this)">' + options.map(o => o.outerHTML).join('') + '</select></label>';
+        }
+        examplesHtml = \`<div class="examples-section" data-entry="\${entryIndices.get(item)}"><div class="examples-title">📖 用例 \${item.examples.length}件\${tc ? \`（和訳\${tc}件）\` : ''}\${ac ? \` 🔊\${ac}件\` : ''}</div>\${formFilter}<div class="example-list">\${visible.map(renderExample).join('')}</div></div>\`;
     }
     return \`<div class="entry">
         <div class="entry-header">
@@ -2534,7 +2630,8 @@ function matchSearch(text, query, mode) {
 // 形態素検索用：境界記号を除去して検索
 function matchMorphSearch(text, query, mode) {
     if (!text || !query) return false;
-    const t = stripBoundary(text).toLowerCase();
+    // 境界記号を入力した場合はその記号も検索対象にする。
+    const t = (stripBoundary(query) === query ? stripBoundary(text) : text).toLowerCase();
     const q = query.toLowerCase();
     switch(mode) {
         case 'exact': return t === q;
@@ -2693,10 +2790,10 @@ initAlphabetNav(); initPosFilters(); render();
 
 function downloadCSV() {
     const escapeCSV = (str) => {
-        if (!str) return '';
+        if (str == null) return '';
         str = String(str);
         // Excelで数式として解釈される記号で始まる場合、先頭にシングルクォートを付ける
-        if (/^[=+\-@]/.test(str)) {
+        if (/^[=+@-]/.test(str)) {
             str = "'" + str;
         }
         if (str.includes(',') || str.includes('"') || str.includes('\\n')) {
@@ -2706,7 +2803,7 @@ function downloadCSV() {
     };
     
     // ヘッダー
-    const headers = ['morph', 'phoneme', 'ipa', 'pos', 'gloss', 'allomorphs', 'morph_index', 'ex_text', 'ex_trans', 'ex_morphs', 'ex_glosses', 'ex_audio', 'ex_start', 'ex_end', 'ex_target', 'ex_speaker'];
+    const headers = ['morph', 'phoneme', 'ipa', 'pos', 'gloss', 'allomorphs', 'morph_index', 'ex_text', 'ex_trans', 'ex_morphs', 'ex_glosses', 'ex_audio', 'ex_start', 'ex_end', 'ex_target', 'ex_speaker', 'ex_form'];
     let csv = headers.join(',') + '\\n';
     
     for (const entry of dictionaryData) {
@@ -2732,12 +2829,13 @@ function downloadCSV() {
                     escapeCSV(ex.start_time),
                     escapeCSV(ex.end_time),
                     ex.target_index !== undefined ? String(ex.target_index) : '',
-                    escapeCSV(ex.speaker || '')
+                    escapeCSV(ex.speaker || ''),
+                    escapeCSV(exampleForm(ex))
                 ];
                 csv += row.join(',') + '\\n';
             }
         } else {
-            csv += base.join(',') + ',,,,,,,,,' + '\\n';
+            csv += base.join(',') + ','.repeat(headers.length - base.length) + '\\n';
         }
     }
     
@@ -2789,6 +2887,9 @@ function handleFiles(files) {
 }
 
 document.getElementById('btnGenerate').onclick = generateHTML;
+document.getElementById('exampleLimit').onchange = updateExampleControls;
+document.getElementById('exampleUnit').onchange = updateExampleRange;
+document.getElementById('exampleCount').oninput = updateExampleControls;
 document.getElementById('btnReloadTxt').onclick = reloadWithTxtLayerConfig;
 initAppearanceHandlers();
 </script>
