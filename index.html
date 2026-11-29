@@ -287,7 +287,10 @@
         .txt-mapping legend { padding: 0 5px; font-weight: bold; }
         .txt-mapping label { display: grid; grid-template-columns: minmax(9em, 1fr) minmax(0, 3fr); align-items: center; gap: 8px; margin-bottom: 8px; }
         .txt-mapping select { width: 100%; padding: 6px; }
-        .txt-preview { padding-top: 8px; overflow-x: auto; }
+        .txt-preview { margin-top: 15px; padding-top: 12px; border-top: 1px solid #ced4da; }
+        .txt-preview h3 { font-size: 15px; margin: 0 0 8px; }
+        .txt-preview summary { cursor: pointer; font-size: 13px; }
+        .txt-preview details { overflow-x: auto; }
         .txt-preview table { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
         .txt-preview th, .txt-preview td { border: 1px solid #ddd; padding: 3px 7px; white-space: nowrap; }
         .txt-preview p { font-size: 13px; margin-top: 6px; }
@@ -468,6 +471,24 @@
             font-size: 12px;
             color: #6c757d;
         }
+    </style>
+    <style id="exampleStyles">
+        .example { margin-bottom: 12px; padding: 10px; background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%); border-radius: 8px; font-size: 13px; }
+        .example-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .play-btn { width: 32px; height: 32px; border: none; border-radius: 50%; background: linear-gradient(135deg, #3949ab 0%, #1a237e 100%); color: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
+        .play-btn:hover { transform: scale(1.1); box-shadow: 0 3px 10px rgba(102,126,234,0.4); }
+        .play-btn.playing { background: #e74c3c; }
+        .speaker-tag { font-size: 12px; font-weight: bold; color: #6c757d; background: #e9ecef; padding: 2px 8px; border-radius: 4px; flex-shrink: 0; }
+        .example-text { font-size: 14px; color: #1a1a2e; line-height: 1.5; font-weight: 500; flex: 1; }
+        .example-trans { font-size: 13px; color: #2d3436; margin-bottom: 8px; padding: 6px 10px; background: #fff; border-radius: 4px; border-left: 3px solid #3949ab; }
+        .example-trans::before { content: "訳: "; font-weight: bold; color: #3949ab; }
+        .interlinear { display: flex; flex-wrap: wrap; gap: 2px; font-family: 'Consolas', 'Monaco', monospace; padding-top: 8px; border-top: 1px solid #dee2e6; }
+        .gloss-unit { display: flex; flex-direction: column; align-items: center; padding: 3px 5px; margin-right: 4px; border-radius: 3px; background: #fff; }
+        .gloss-unit.target { background: #fff3cd; border: 2px solid #ffc107; }
+        .gloss-unit .morph-text { font-size: 13px; color: #1a1a2e; font-weight: 500; }
+        .gloss-unit .gloss-text { font-size: 10px; color: #6c757d; }
+        .gloss-unit.target .morph-text { color: #856404; font-weight: bold; }
+        .gloss-unit.target .gloss-text { color: #856404; }
     </style>
 </head>
 <body>
@@ -1394,6 +1415,19 @@ function readMappedItems(file) {
     }));
 }
 
+function renderExampleCard(ex, playBtn = '') {
+    const { morphs = [], glosses = [], trans, target_index, speaker } = ex;
+    const speakerHtml = speaker ? `<span class="speaker-tag">[${escapeHtml(speaker)}]</span>` : '';
+    const transHtml = trans ? `<div class="example-trans">${escapeHtml(trans)}</div>` : '';
+    let interlinear = '';
+    for (let i = 0; i < morphs.length && i < glosses.length; i++) {
+        const m = morphs[i], g = glosses[i];
+        if (!m || m === 'XXX') continue;
+        interlinear += `<div class="gloss-unit ${i === target_index ? 'target' : ''}"><span class="morph-text">${escapeHtml(m)}</span><span class="gloss-text">${escapeHtml(g)}</span></div>`;
+    }
+    return `<div class="example"><div class="example-header">${playBtn}${speakerHtml}<div class="example-text">${escapeHtml(ex.text)}</div></div><div class="interlinear">${interlinear}</div>${transHtml}</div>`;
+}
+
 function renderTxtPreview(file) {
     const item = file.items[file.sampleIndex];
     const fields = [['形態素', item.morphs], ['グロス', item.gloss]];
@@ -1403,7 +1437,10 @@ function renderTxtPreview(file) {
     ).join('');
     const unmatched = file.items.filter(i => i._alignmentMismatch).map(i => `(${i._sentence_id})`);
     const notice = unmatched.length ? `<p>形態素・グロス・品詞のうち、取り込む層の区切りがそろわない文（${unmatched.length}件）：${unmatched.join('、')}</p>` : '';
-    return `<strong>取り込み例（文 ${item._sentence_id}）</strong><p>${escapeHtml(item.text)}</p><table><tbody>${rows}</tbody></table>${item.trans ? `<p>${escapeHtml(item.trans)}</p>` : ''}${notice}`;
+    const target = item.morphs.findIndex((m, i) => m && m !== 'XXX' && item.gloss[i]);
+    const card = renderExampleCard({ ...item, glosses: item.gloss, speaker: item._speaker, target_index: target });
+    return `<h3>生成後のInDIGO辞書での表示例（文 ${item._sentence_id}）</h3>${card}
+        <details><summary>形態素・グロス・品詞の対応を確認</summary><table><tbody>${rows}</tbody></table></details>${notice}`;
 }
 
 function updateTxtLayerConfigList() {
@@ -2090,22 +2127,7 @@ function generateDictionaryHTML(langName, title, subtitle, dictionary, headerIma
         .allomorph-link:hover { background: #c3e6cb; }
         .examples-section { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #dee2e6; }
         .examples-title { font-size: 12px; font-weight: bold; color: #6c757d; margin-bottom: 8px; }
-        .example { margin-bottom: 12px; padding: 10px; background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%); border-radius: 8px; font-size: 13px; }
-        .example-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-        .play-btn { width: 32px; height: 32px; border: none; border-radius: 50%; background: linear-gradient(135deg, #3949ab 0%, #1a237e 100%); color: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
-        .play-btn:hover { transform: scale(1.1); box-shadow: 0 3px 10px rgba(102,126,234,0.4); }
-        .play-btn.playing { background: #e74c3c; }
-        .speaker-tag { font-size: 12px; font-weight: bold; color: #6c757d; background: #e9ecef; padding: 2px 8px; border-radius: 4px; flex-shrink: 0; }
-        .example-text { font-size: 14px; color: #1a1a2e; line-height: 1.5; font-weight: 500; flex: 1; }
-        .example-trans { font-size: 13px; color: #2d3436; margin-bottom: 8px; padding: 6px 10px; background: #fff; border-radius: 4px; border-left: 3px solid #3949ab; }
-        .example-trans::before { content: "訳: "; font-weight: bold; color: #3949ab; }
-        .interlinear { display: flex; flex-wrap: wrap; gap: 2px; font-family: 'Consolas', 'Monaco', monospace; padding-top: 8px; border-top: 1px solid #dee2e6; }
-        .gloss-unit { display: flex; flex-direction: column; align-items: center; padding: 3px 5px; margin-right: 4px; border-radius: 3px; background: #fff; }
-        .gloss-unit.target { background: #fff3cd; border: 2px solid #ffc107; }
-        .gloss-unit .morph-text { font-size: 13px; color: #1a1a2e; font-weight: 500; }
-        .gloss-unit .gloss-text { font-size: 10px; color: #6c757d; }
-        .gloss-unit.target .morph-text { color: #856404; font-weight: bold; }
-        .gloss-unit.target .gloss-text { color: #856404; }
+        ${document.getElementById('exampleStyles').textContent}
         .pos-V { background: #cce5ff; color: #004085; } .pos-N { background: #d4edda; color: #155724; } .pos-AUX { background: #fff3cd; color: #856404; } .pos-ADJ { background: #f8d7da; color: #721c24; } .pos-ADV { background: #e2d5f1; color: #5a2d82; } .pos-PRN { background: #d1ecf1; color: #0c5460; } .pos-CONJ { background: #d4edda; color: #155724; } .pos-CP { background: #ffeaa7; color: #856404; } .pos-ISP { background: #dfe6e9; color: #2d3436; } .pos-SFP { background: #fab1a0; color: #6c3d00; } .pos-INTJ { background: #fd79a8; color: #6c1e3d; } .pos-VAFX { background: #74b9ff; color: #003366; } .pos-NAFX { background: #a29bfe; color: #2d1f5c; } .pos-FN { background: #81ecec; color: #006266; } .pos-PN { background: #ffeaa7; color: #6c5000; } .pos-NUM { background: #fdcb6e; color: #5a4000; } .pos-CJP { background: #00cec9; color: #006266; } .pos-LP { background: #a8e6cf; color: #1b5e20; } .pos-CLF { background: #b2bec3; color: #2d3436; } .pos-default { background: #e9ecef; color: #495057; }
         .no-results { padding: 40px; text-align: center; color: #6c757d; }
         footer { padding: 15px 30px; background: #f8f9fa; text-align: center; font-size: 12px; color: #6c757d; }
@@ -2303,18 +2325,14 @@ function highlightText(text, q) {
     } catch(e) { return text; } 
 }
 
+${escapeHtml.toString()}
+${renderExampleCard.toString()}
+
 function renderExample(ex) {
-    const { morphs = [], glosses = [], trans, target_index, audio_file, start_time, end_time, speaker } = ex;
+    const { audio_file, start_time, end_time } = ex;
     const safeAudioFile = audio_file ? audio_file.replace(/'/g, "\\\\'") : '';
     let playBtn = audio_file ? \`<button class="play-btn" onclick="playAudio('\${safeAudioFile}', \${start_time || 0}, \${end_time || 0}, this)">▶</button>\` : '';
-    const speakerHtml = speaker ? \`<span class="speaker-tag">[\${speaker}]</span>\` : '';
-    const transHtml = trans ? \`<div class="example-trans">\${trans}</div>\` : '';
-    let interlinear = '';
-    for (let i = 0; i < morphs.length && i < glosses.length; i++) {
-        const m = morphs[i], g = glosses[i]; if (!m || m === 'XXX') continue;
-        interlinear += \`<div class="gloss-unit \${i === target_index ? 'target' : ''}"><span class="morph-text">\${m}</span><span class="gloss-text">\${g}</span></div>\`;
-    }
-    return \`<div class="example"><div class="example-header">\${playBtn}\${speakerHtml}<div class="example-text">\${ex.text}</div></div><div class="interlinear">\${interlinear}</div>\${transHtml}</div>\`;
+    return renderExampleCard(ex, playBtn);
 }
 
 // 検索用：境界記号を除去（headwordSetより前に定義）
@@ -2696,9 +2714,7 @@ function downloadCSV() {
 }
 
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 // ============================================================================
