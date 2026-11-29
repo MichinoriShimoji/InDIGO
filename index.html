@@ -534,6 +534,7 @@
         .example-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
         .play-btn { width: 32px; height: 32px; border: none; border-radius: 50%; background: linear-gradient(135deg, #3949ab 0%, #1a237e 100%); color: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
         .play-btn:hover { transform: scale(1.1); box-shadow: 0 3px 10px rgba(102,126,234,0.4); }
+        .audio-error { margin: 4px 0; color: #93332c; font-size: 13px; }
         .play-btn.playing { background: #e74c3c; }
         .speaker-tag { font-size: 12px; font-weight: bold; color: #6c757d; background: #e9ecef; padding: 2px 8px; border-radius: 4px; flex-shrink: 0; }
         .example-text { font-size: 14px; color: #1a1a2e; line-height: 1.5; font-weight: 500; flex: 1; }
@@ -1527,6 +1528,7 @@ function renderExampleCard(ex, playBtn = '') {
 class DictionaryAudioPlayer {
     constructor() {
         this.tracks = new Map();
+        this.blobs = new WeakMap();
         this.active = null;
         this.frame = 0;
         if (navigator.connection?.saveData) return;
@@ -1561,6 +1563,14 @@ class DictionaryAudioPlayer {
         if (this.firstButton) this.observer?.observe(this.firstButton);
     }
 
+    release(audio) {
+        audio.removeAttribute('src');
+        audio.load();
+        const blob = this.blobs.get(audio);
+        if (blob) URL.revokeObjectURL(blob);
+        this.blobs.delete(audio);
+    }
+
     track(rawUrl, segment) {
         const url = rawUrl.replace(/\\UTF\{([0-9A-Fa-f]+)\}/g, (match, hex) => {
             const value = parseInt(hex, 16);
@@ -1568,7 +1578,8 @@ class DictionaryAudioPlayer {
         });
         let audio = this.tracks.get(url);
         this.tracks.delete(url);
-        if (!audio || audio.error) {
+        if (!audio || (audio.error && audio !== this.active?.audio)) {
+            if (audio) this.release(audio);
             audio = new Audio();
             audio.preload = segment ? 'metadata' : 'auto';
             audio.src = url;
@@ -1578,8 +1589,7 @@ class DictionaryAudioPlayer {
             for (const [key, old] of this.tracks) {
                 if (old === this.active?.audio) continue;
                 this.tracks.delete(key);
-                old.removeAttribute('src');
-                old.load();
+                this.release(old);
                 break;
             }
         }
@@ -1588,8 +1598,10 @@ class DictionaryAudioPlayer {
 
     stop() {
         if (!this.active) return;
-        const { audio, button } = this.active;
+        const { audio, button, timer, controller } = this.active;
         this.active = null;
+        clearTimeout(timer);
+        controller?.abort();
         cancelAnimationFrame(this.frame);
         audio.onended = audio.onerror = audio.ontimeupdate = null;
         audio.pause();
@@ -1597,6 +1609,21 @@ class DictionaryAudioPlayer {
         button.textContent = '▶';
         button.setAttribute('aria-label', '音声を再生');
         button.title = '音声を再生';
+    }
+
+    async loadZenodoFile(zenodoFile, current) {
+        const controller = current.controller = new AbortController();
+        current.timer = setTimeout(() => controller.abort(), 30000);
+        const [, record, filename, ext] = zenodoFile;
+        const apiPath = '/api/records/' + record + '/files/' + filename + '.' + ext + '/content';
+        const response = await fetch(new URL(apiPath, 'https://zenodo.org'), { signal: controller.signal });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const data = await response.blob();
+        if (this.active !== current) return;
+        const types = { wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4' };
+        const blob = URL.createObjectURL(data.slice(0, data.size, types[ext.toLowerCase()]));
+        this.blobs.set(current.audio, blob);
+        current.audio.src = blob;
     }
 
     async play(url, start, end, button) {
@@ -1609,22 +1636,65 @@ class DictionaryAudioPlayer {
         button.textContent = '⏳';
         button.title = '読み込み中（クリックで中止）';
         button.setAttribute('aria-label', button.title);
-        const failed = () => {
+        const header = button.closest('.example-header');
+        header?.parentElement.querySelector('.audio-error')?.remove();
+        const source = new URL(audio.src, document.baseURI);
+        const zenodoFile = source.origin === 'https://zenodo.org' &&
+            /^\/(?:api\/)?records\/(\d+)\/files\/(.+)\.(wav|mp3|ogg|flac|m4a)(?:\/content)?$/i.exec(source.pathname);
+        const fail = (message) => {
             if (this.active !== current) return;
             this.stop();
             button.textContent = '↻';
-            button.title = '音声を取得できませんでした。クリックで再試行';
+            button.title = message + ' クリックで再試行';
             button.setAttribute('aria-label', button.title);
+            if (header) {
+                const note = document.createElement('div');
+                note.className = 'audio-error';
+                note.setAttribute('role', 'status');
+                note.textContent = message + ' ';
+                if (zenodoFile) {
+                    const link = document.createElement('a');
+                    link.href = 'https://zenodo.org/records/' + zenodoFile[1];
+                    link.textContent = 'Zenodoで録音を確認';
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    note.append(link);
+                }
+                header.after(note);
+            }
         };
-        audio.onerror = failed;
-        audio.onended = () => this.stop();
         const checkEnd = () => {
             if (this.active === current && audio.currentTime >= end) this.stop();
         };
-        try {
+        // 再生開始後のエラーも、用例の横に表示する。
+        const onMediaError = () => fail('音声を再生できませんでした。');
+        const startPlayback = async () => {
             audio.currentTime = start;
             await audio.play();
+        };
+        try {
+            // 長時間応答しない場合も、直接再生からファイル取得へ切り替える。
+            if (zenodoFile) {
+                current.timer = setTimeout(() => {
+                    if (this.active === current) audio.pause();
+                }, 8000);
+            }
+            try {
+                await startPlayback();
+            } catch (error) {
+                if (this.active !== current) return;
+                if (!zenodoFile || error.name === 'NotAllowedError') throw error;
+                clearTimeout(current.timer);
+                button.title = 'Zenodoから音声を読み込み中（クリックで中止）';
+                button.setAttribute('aria-label', button.title);
+                await this.loadZenodoFile(zenodoFile, current);
+                if (this.active !== current) return;
+                await startPlayback();
+            }
+            clearTimeout(current.timer);
             if (this.active !== current) return;
+            audio.onended = () => this.stop();
+            audio.onerror = onMediaError;
             button.textContent = '⏹';
             button.title = '音声を停止';
             button.setAttribute('aria-label', button.title);
@@ -1636,7 +1706,13 @@ class DictionaryAudioPlayer {
                 };
                 tick();
             }
-        } catch { failed(); }
+        } catch (error) {
+            const reason = error.name === 'NotAllowedError' ? 'ブラウザが音声の再生を許可していません。' :
+                error.name === 'AbortError' ? '音声の読み込みがタイムアウトしました。' :
+                error.message.startsWith('HTTP ') ? '音声の取得に失敗しました（' + error.message + '）。' :
+                '音声を読み込めませんでした。';
+            fail(reason);
+        }
     }
 }
 
